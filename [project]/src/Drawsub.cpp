@@ -8,12 +8,15 @@ extern int WinSizeY;
 int	dsDrawOffsetArray = 0;
 int	dsDrawOffset_X = 0;
 int	dsDrawOffset_Y = 0;
+int	dsCenterOffset_X = 0;		// see dsARRAY_CENTER (drawsub.h)
 
 int dsTextLineOut( HDC hdc , int x, int y, LPCTSTR lpszString , int nCount )
 {
-	if ( dsDrawOffset_X || dsDrawOffset_Y ) {
+	if ( dsDrawOffset_X || dsDrawOffset_Y || dsCenterOffset_X ) {
 		if ( dsDrawOffsetArray&dsARRAY_RIGHT )
 			x += dsDrawOffset_X;
+		else if ( dsDrawOffsetArray&dsARRAY_CENTER )
+			x += dsCenterOffset_X;
 
 		if ( dsDrawOffsetArray&dsARRAY_BOTTOM )
 			y += dsDrawOffset_Y;
@@ -25,10 +28,12 @@ int dsTextLineOut( HDC hdc , int x, int y, LPCTSTR lpszString , int nCount )
 int dsGetDrawOffset( int *sx , int *sy )
 {
 
-	if ( dsDrawOffset_X==0 && dsDrawOffset_Y==0 ) return TRUE;
+	if ( dsDrawOffset_X==0 && dsDrawOffset_Y==0 && dsCenterOffset_X==0 ) return TRUE;
 
 	if ( dsDrawOffsetArray&dsARRAY_RIGHT )
 		*sx += dsDrawOffset_X;
+	else if ( dsDrawOffsetArray&dsARRAY_CENTER )
+		*sx += dsCenterOffset_X;
 
 	if ( dsDrawOffsetArray&dsARRAY_BOTTOM )
 		*sy += dsDrawOffset_Y;

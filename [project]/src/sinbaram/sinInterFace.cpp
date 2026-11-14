@@ -2732,7 +2732,7 @@ void cINTERFACE::DrawInterText()
 		dsTextLineOut(hdc,InfoMessageBoxPos.x,InfoMessageBoxPos.y , szInfoMsgBuff5,lstrlen(szInfoMsgBuff5));
 	if(ShowExpPercentFlag){  
 		SetTextColor( hdc, RGB(202,254,251) );
-		dsDrawOffsetArray = dsARRAY_BOTTOM;
+		dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;	// matches the rest of cINTERFACE (sinMain.cpp)
 		dsTextLineOut(hdc,511,552 , szInfoMsgBuff6,lstrlen(szInfoMsgBuff6));
 		dsDrawOffsetArray = dsARRAY_TOP;
 

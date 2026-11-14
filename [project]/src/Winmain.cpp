@@ -5094,10 +5094,14 @@ char *szClanName;
 
 			// see playsub.cpp's minimap for why this needs the extra (WinSizeX-uiX)/2 term,
 			// not just a capped excess: right/bottom-docked windows stay near the corner of
-			// a 1280x1024-or-smaller "safe area" centered in the real window, at any size
+			// a 1280x1024-or-smaller "safe area" centered in the real window, at any size.
+			// dsCenterOffset_X: the same safe area's centering alone, for the left-docked
+			// HUD (skill bar, status orbs, ...: dsARRAY_CENTER, sinMain.cpp) - nudged toward
+			// the middle too, but not all the way to the right edge like dsARRAY_RIGHT
 			{
 			int uiX=(WinSizeX>1280?1280:WinSizeX), uiY=(WinSizeY>1024?1024:WinSizeY);
-			dsDrawOffset_X = (WinSizeX-uiX)/2 + (uiX-800);
+			dsCenterOffset_X = (WinSizeX-uiX)/2;
+			dsDrawOffset_X = dsCenterOffset_X + (uiX-800);
 			dsDrawOffset_Y = (WinSizeY-uiY)/2 + (uiY-600);
 			}
 			dsDrawOffsetArray = dsARRAY_RIGHT|dsARRAY_BOTTOM;
@@ -5108,6 +5112,7 @@ char *szClanName;
 			dsDrawOffsetArray = dsARRAY_TOP;
 			dsDrawOffset_X = 0;
 			dsDrawOffset_Y = 0;
+			dsCenterOffset_X = 0;
 
 			DrawInterfaceParty( pHoPartyMsgBox.x , pHoPartyMsgBox.y );		//파티권유 메뉴
 		}
@@ -5145,10 +5150,12 @@ char *szClanName;
 
 	// see the same formula above: sinDraw() is the whole "sin" HUD module (skill bar,
 	// inventory, status panels, ...) - whichever of its pieces opt into the right/bottom-
-	// docked offset get this value, so they stay near the corner at any window size
+	// docked offset get this value, so they stay near the corner at any window size;
+	// dsCenterOffset_X: just the centering part, for the left-docked pieces (dsARRAY_CENTER)
 	{
 	int uiX=(WinSizeX>1280?1280:WinSizeX), uiY=(WinSizeY>1024?1024:WinSizeY);
-	dsDrawOffset_X = (WinSizeX-uiX)/2 + (uiX-800);
+	dsCenterOffset_X = (WinSizeX-uiX)/2;
+	dsDrawOffset_X = dsCenterOffset_X + (uiX-800);
 	dsDrawOffset_Y = (WinSizeY-uiY)/2 + (uiY-600);
 	}
 
@@ -5156,6 +5163,7 @@ char *szClanName;
 
 	dsDrawOffset_X = 0;
 	dsDrawOffset_Y = 0;
+	dsCenterOffset_X = 0;
 #endif
 
 	if ( BellatraEffectInitFlag )		//벨라트라 이펙트
