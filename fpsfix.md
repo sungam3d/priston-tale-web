@@ -407,4 +407,15 @@ To update it after a build (run from `[project]\src`):
 3. Write the build hash to `fpsfix\version.txt`: blake2b, 6 bytes, of `game.wasm`, as
    `make_site.py` does.
 
-Builds so far: `db7dd1543e68` (overlay), `d78c8c3e6a16` (step 2: frames follow the display), `1bc587e16848` (step 3: GL state cache, vertex ring), `43e3b441d24d` (step 4: branch-safe sampling, `?oldshader`), `e262b5594d1e` (step 5: smooth motion).
+Builds so far: `db7dd1543e68` (overlay), `d78c8c3e6a16` (step 2: frames follow the display), `1bc587e16848` (step 3: GL state cache, vertex ring), `43e3b441d24d` (step 4: branch-safe sampling, `?oldshader`), `e262b5594d1e` (step 5: smooth motion), `c5df323f1c50` (black sky fix, below).
+
+## Fix: black sky at Standard image quality
+
+- **What you saw:** the sky was black at Standard image quality and fine at Max.
+- **Cause:** at 16-bit colour, `HoSky::Create` opens `"Effect\\Sky\\test16.txt "`, with a
+  trailing space. The 32-bit path opens `test32.txt`. Windows drops trailing spaces and dots
+  from file names, so the original game found the file. The browser's file system did not,
+  so no sky was loaded. This was not caused by the frame-rate work.
+- **Fix:** `PtFs_Resolve` (`web\ptwin\src\ptwin_fs.cpp`) now drops trailing spaces and dots
+  from every part of a path, the way Windows does. This also covers any other game path
+  written that way.

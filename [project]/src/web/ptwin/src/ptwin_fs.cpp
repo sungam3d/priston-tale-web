@@ -300,6 +300,13 @@ std::string PtFs_Resolve( const char *szPath )
 		size_t e = p.find( '/', s );
 		if ( e==std::string::npos ) e = p.size();
 		std::string part = p.substr( s, e-s );
+		// Windows drops trailing spaces and dots from each name ("test16.txt " opens
+		// test16.txt: HoSky's 16-bit sky list is opened that way, so without this the
+		// Standard image quality had no sky)
+		if ( part!="." && part!=".." ) {
+			size_t n = part.find_last_not_of( " ." );
+			if ( n!=std::string::npos ) part.resize( n+1 );
+		}
 		if ( !part.empty() && part!="." ) {
 			if ( part==".." ) { if ( !parts.empty() ) parts.pop_back(); }
 			else parts.push_back( part );
