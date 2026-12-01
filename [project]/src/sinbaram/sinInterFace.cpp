@@ -1094,7 +1094,8 @@ void cINTERFACE::Draw()
 	dsDrawOffsetArray = dsDrawOffsetArrayBackup;
 
 	/////////////////////스킬 정보 박스 
-	if(SkillInfoShowFlag && !ShowSkillUpInfo){ 
+	if(SkillInfoShowFlag && !ShowSkillUpInfo){
+		dsHudForceScope HudForce;		// widescreen.md: the box moves as one piece
 		if(SkillInfoShowFlag == 2)
 			dsDrawOffsetArray = dsARRAY_TOP;
 		for(i = 0; i < SkillBoxSize.x ; i++){

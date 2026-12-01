@@ -1606,7 +1606,8 @@ void cSKILL::DrawSkillText()
 	SetTextColor( hdc, RGB(255,255,255) );
 	
 
-	if(SkillInfoShowFlag && !ShowSkillUpInfo){  
+	if(SkillInfoShowFlag && !ShowSkillUpInfo){
+		dsHudForceScope HudForce;		// widescreen.md: the box's text moves with the box
 		if(SkillInfoShowFlag == 2)
 			dsDrawOffsetArray = dsARRAY_TOP;
 		for(int i = 0 ; i < len ; i++){

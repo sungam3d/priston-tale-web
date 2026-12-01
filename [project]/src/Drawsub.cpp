@@ -9,6 +9,7 @@ int	dsDrawOffsetArray = 0;
 int	dsDrawOffset_X = 0;
 int	dsDrawOffset_Y = 0;
 int	dsHudShift_X = 0;			// widescreen.md: see dsHudCenterX (set only around sinDraw)
+int	dsHudForce = 0;				// widescreen.md: dsHudForceScope (drawsub.h), info boxes
 
 // widescreen.md - centred HUD. The bottom HUD (chat, HP/stamina/mana, the two skill orbs,
 // skill bar, and the inventory/status/skill panels) is laid out on an 800-wide design whose
@@ -22,12 +23,17 @@ int dsHudCenterX()
 	return WinSizeX>800 ? (WinSizeX-800)/2 : 0;
 }
 
-// the X shift for a dsARRAY_BOTTOM (not RIGHT) piece whose final screen top is screenY
+// the X shift for a dsARRAY_BOTTOM (not RIGHT) piece whose final screen top is screenY.
+// From y 400 down: the open inventory's background starts at design y 400 exactly, which at
+// UI size Largest (600 tall, no Y offset) is screen y 400 - with "> 400" it stayed behind
+// while its items moved. The mouse side's "> 400" is fine as it is: the original game already
+// clears clicks between y 400 and 420 (dsMenuCursorPos). Info boxes: dsHudForce.
 static int dsHudShiftFor( int screenY )
 {
 	if ( !dsHudShift_X ) return 0;
 	if ( !(dsDrawOffsetArray&dsARRAY_BOTTOM) || (dsDrawOffsetArray&dsARRAY_RIGHT) ) return 0;
-	return screenY>400 ? dsHudShift_X : 0;
+	if ( dsHudForce ) return dsHudShift_X;
+	return screenY>=400 ? dsHudShift_X : 0;
 }
 
 int dsTextLineOut( HDC hdc , int x, int y, LPCTSTR lpszString , int nCount )

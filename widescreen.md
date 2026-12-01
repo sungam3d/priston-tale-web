@@ -350,3 +350,59 @@ long. If it's too slow on weak GPUs, a page setting could switch the far map off
 
 Deployed to widetest as version `bae437edb605`. The round 2 build is in
 `[project]\widescreen_round2_widetest_backup\`.
+
+## Round 4 (2026-12-01): item tooltips and UI size Largest
+
+The user tested UI sizes in game (fpsfix, 3440x1440) and reported:
+- **Largest:** items didn't line up with the inventory, and item info boxes were broken.
+- **Large and Normal:** the HUD was fine, but item info boxes were drawn in two pieces, the
+  top part away from the rest.
+- **Small and Smaller:** fine, apart from a robe whose aging bar ran off the screen as a long
+  line.
+
+### 1. Info boxes split in two (Large, Normal, Largest)
+
+**Cause.** The centred HUD's X shift (round 2) is decided per piece by its own screen y
+(`dsHudShiftFor`, y 400 and below), matching the mouse side. An item or skill info box is drawn
+as a grid of 16x16 tiles plus one text line each, from its top (possibly high on the screen)
+down to the item. Tiles and lines above y 400 stayed at the 800-wide design's position, and
+those below moved right with the HUD.
+
+**Fix.** `dsHudForce` / `dsHudForceScope` (`drawsub.h`, `Drawsub.cpp`): while it is alive,
+every `dsARRAY_BOTTOM` piece gets the shift whatever its height. It is used for the item info
+box (`sinItem.cpp`, `cITEM::Draw` box and `DrawItemText`) and the skill info box
+(`sinInterFace.cpp` box, `sinSkill.cpp` text). `dsARRAY_TOP` boxes (shop items, flag 1) and
+right-docked pieces are unaffected. Info boxes take no clicks, so there is no mouse side to match.
+
+### 2. Items not lined up at Largest
+
+**Cause.** The open inventory's background is drawn at design y 600-256+56 = 400. At Largest the
+game is 600 tall, so the original Y offset is 0 and the background sits at screen y 400 exactly.
+The rule was `> 400`, so the background stayed unshifted while the items in it (y > 400)
+moved right.
+
+**Fix.** Drawing now shifts from y 400 (`>= 400`). The mouse side keeps `> 400`: the original
+`dsMenuCursorPos` already turns clicks between y 400 and 420 into "nothing", so the two still
+agree on everything clickable.
+
+### 3. Aging bar running off the screen
+
+**Cause.** The bar is `DrawSprite(..., AgingGage, 0, 0, AgingBarLenght, 4)` with
+length = 125 x count / needed. On an item whose count is past its target (this robe), the
+source rectangle is wider than the image. DirectDraw refuses such a `BltFast`
+(`DDERR_INVALIDRECT`), so the original game drew nothing. The browser renderer stretched the
+texture's last column across the screen instead.
+
+**Fix.** Both sides:
+- `sinItem.cpp` keeps the length to 0..125, so it shows as a full bar.
+- `PtSurface::BltFast` clips a source rectangle to the image. A 1:1 blit never stretches now,
+  for any sprite.
+
+### Files changed in round 4
+
+`drawsub.h`, `Drawsub.cpp`, `sinbaram\sinItem.cpp`, `sinbaram\sinSkill.cpp`,
+`sinbaram\sinInterFace.cpp`, `ptgfx\ptgfx_surface.cpp`.
+
+Deployed to fpsfix as build `b84bc91c1e05`. Checked: the build starts and the login screen
+draws with GL error 0. **Not checked in game** (needs a login): the tooltips at every UI size,
+and the inventory at Largest.

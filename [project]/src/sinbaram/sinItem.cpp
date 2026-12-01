@@ -1675,7 +1675,8 @@ void cITEM::Draw()
 
 	}
 	//dsDrawOffsetArray = dsARRAY_BOTTOM;	
-	if(sinShowItemInfoFlag){ 
+	if(sinShowItemInfoFlag){
+		dsHudForceScope HudForce;		// widescreen.md: the box moves as one piece
 		if(sinShowItemInfoFlag == 1)dsDrawOffsetArray = dsARRAY_TOP;
 		else dsDrawOffsetArray = dsARRAY_BOTTOM;
 		for(i = 0; i < ItemBoxSize.x ; i++){
@@ -2086,6 +2087,10 @@ int cITEM::ShowItemInfo(sITEM *pItem ,int Flag,int Index)
 		ItemInfoCol++;
 		if(sInfo.ItemAgingCount[0]){
 			AgingBarLenght = (int)((float)((float)125*(((float)sInfo.ItemAgingCount[0]/(float)sInfo.ItemAgingCount[1]))));
+			// past 100% the bar was wider than its image: DirectDraw refused that blit and drew
+			// nothing, the browser's renderer drew a line across the screen (widescreen.md)
+			if ( AgingBarLenght>125 ) AgingBarLenght = 125;
+			if ( AgingBarLenght<0 ) AgingBarLenght = 0;
 
 
 		}
@@ -4052,6 +4057,7 @@ int cITEM::DrawItemText() //아이템 정보 텍스트
 {
 
 	if(!sinShowItemInfoFlag)return FALSE;
+	dsHudForceScope HudForce;		// widescreen.md: the box's text moves with the box
 	if(sinShowItemInfoFlag == 1)dsDrawOffsetArray = dsARRAY_TOP;
 	else dsDrawOffsetArray = dsARRAY_BOTTOM;
 	HDC	hdc;

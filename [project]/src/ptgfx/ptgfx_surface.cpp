@@ -555,6 +555,14 @@ STDMETHODIMP_(HRESULT) PtSurface::BltFast( DWORD x, DWORD y, LPDIRECTDRAWSURFACE
 	if ( !pSrc ) return DDERR_INVALIDPARAMS;
 	RECT src = { 0, 0, pSrc->Width(), pSrc->Height() };
 	if ( lpSrc ) src = *lpSrc;
+	// A source rectangle reaching outside the image: DirectDraw refuses the blit
+	// (DDERR_INVALIDRECT); stretching the texture's edge instead drew long lines (an item's
+	// aging bar past 100%, widescreen.md). Keep the part inside the image, 1:1 as BltFast is.
+	if ( src.left<0 ) { x -= src.left; src.left = 0; }
+	if ( src.top<0 ) { y -= src.top; src.top = 0; }
+	if ( src.right>pSrc->Width() ) src.right = pSrc->Width();
+	if ( src.bottom>pSrc->Height() ) src.bottom = pSrc->Height();
+	if ( src.right<=src.left || src.bottom<=src.top ) return DD_OK;
 	RECT dst = { (LONG)x, (LONG)y, (LONG)x + src.right-src.left, (LONG)y + src.bottom-src.top };
 	return Blt( &dst, lpSrcSurf, &src, (dwTrans & DDBLTFAST_SRCCOLORKEY) ? DDBLT_KEYSRC : 0, NULL );
 }
