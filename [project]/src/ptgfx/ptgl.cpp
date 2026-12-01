@@ -11,6 +11,7 @@
 //////////////////////////////////////////////////////////////////////////////
 #include <SDL.h>
 #include "../ptplatform/ptplatform.h"
+#include "../ptplatform/ptperf.h"
 
 static SDL_GLContext s_WebContext = NULL;
 
@@ -41,7 +42,12 @@ void PtGL_DestroyContext()
 
 void PtGL_SwapBuffers()
 {
+	// fpsfix.md: the SDL port gives the browser a turn in here (emscripten_sleep(0)) - timed
+	PtPerf_GpuMark( 1 );
+	g_PtPerfPresents++;
+	double t = PtPerf_Now();
 	SDL_GL_SwapWindow( PtPlat_GetSDLWindow() );
+	g_PtPerf[PTP_SWAP] += PtPerf_Now() - t;
 }
 
 #else // Windows

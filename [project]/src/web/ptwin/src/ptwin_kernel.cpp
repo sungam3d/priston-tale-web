@@ -124,7 +124,7 @@ LONG WINAPI CompareFileTime( const FILETIME *a, const FILETIME *b )
 // Sleep: the main thread must give the browser its turn (Asyncify); other threads block.
 void WINAPI Sleep( DWORD ms )
 {
-	if ( emscripten_is_main_runtime_thread() ) { PtWin_CheckStall( "Sleep" ); emscripten_sleep( ms ); }
+	if ( emscripten_is_main_runtime_thread() ) { PtWin_CheckStall( "Sleep" ); PtPerf_Sleep( ms, PTP_SLEEP ); }
 	else usleep( ms*1000 );
 }
 
@@ -144,7 +144,7 @@ DWORD WINAPI SleepEx( DWORD ms, BOOL ) { Sleep( ms ); return 0; }
 
 void PtWin_Yield()
 {
-	if ( emscripten_is_main_runtime_thread() ) emscripten_sleep( 0 );
+	if ( emscripten_is_main_runtime_thread() ) PtPerf_Sleep( 0, PTP_OTHERWAIT );
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -179,7 +179,7 @@ void WINAPI EnterCriticalSection( LPCRITICAL_SECTION cs )
 	pthread_mutex_t *m = CSMutex( cs );
 	if ( !emscripten_is_main_runtime_thread() ) { pthread_mutex_lock( m ); return; }
 	// main thread: never block the browser - let it run until the owner leaves
-	while ( pthread_mutex_trylock( m )!=0 ) { PtWin_CheckStall( "EnterCriticalSection" ); emscripten_sleep( 1 ); }
+	while ( pthread_mutex_trylock( m )!=0 ) { PtWin_CheckStall( "EnterCriticalSection" ); PtPerf_Sleep( 1, PTP_OTHERWAIT ); }
 }
 void WINAPI LeaveCriticalSection( LPCRITICAL_SECTION cs ) { pthread_mutex_unlock( CSMutex( cs ) ); }
 BOOL WINAPI TryEnterCriticalSection( LPCRITICAL_SECTION cs ) { return pthread_mutex_trylock( CSMutex( cs ) )==0; }

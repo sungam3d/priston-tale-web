@@ -68,7 +68,7 @@ template<class F> static bool WaitFor( F pred, int timeoutMs )
 		if ( emscripten_is_main_runtime_thread() ) {
 			pthread_mutex_unlock( &s_Lock );
 			PtWin_CheckStall( "a socket call" );
-			emscripten_sleep( 2 );
+			PtPerf_Sleep( 2, PTP_OTHERWAIT );
 			pthread_mutex_lock( &s_Lock );
 		}
 		else {

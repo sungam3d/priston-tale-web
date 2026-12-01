@@ -155,6 +155,9 @@ static void ProcessSentMessages()
 	pthread_mutex_unlock( &s_QueueLock );
 }
 
+// fpsfix.md: the frame loop just gave the browser its turn (PtPlat_PumpEvents)
+void PtWin_NoteYield() { s_LastYield = emscripten_get_now(); }
+
 BOOL WINAPI PeekMessageA( LPMSG pMsg, HWND h, UINT lo, UINT hi, UINT remove )
 {
 	if ( emscripten_is_main_runtime_thread() ) {
@@ -191,7 +194,7 @@ BOOL WINAPI WaitMessage()
 	for ( ;; ) {
 		MSG m;
 		if ( PeekMessageA( &m, NULL, 0, 0, PM_NOREMOVE ) ) return TRUE;
-		if ( emscripten_is_main_runtime_thread() ) { PtWin_CheckStall( "WaitMessage" ); s_LastYield = emscripten_get_now(); emscripten_sleep( 5 ); }
+		if ( emscripten_is_main_runtime_thread() ) { PtWin_CheckStall( "WaitMessage" ); s_LastYield = emscripten_get_now(); PtPerf_Sleep( 5, PTP_OTHERWAIT ); }
 		else {
 			pthread_mutex_lock( &s_QueueLock );
 			struct timespec ts;

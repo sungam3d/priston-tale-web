@@ -225,7 +225,7 @@ struct PtFsWaitNote {
 
 static void FetchWait()
 {
-	if ( emscripten_is_main_runtime_thread() ) emscripten_sleep( 5 );		// the page keeps running
+	if ( emscripten_is_main_runtime_thread() ) PtPerf_Sleep( 5, PTP_FILEWAIT );		// the page keeps running
 	else usleep( 5000 );
 }
 
@@ -244,7 +244,7 @@ static void EnsureFetched( const std::string &abs, const std::string &rel )
 			emscripten_get_callstack( EM_LOG_C_STACK, stack, sizeof(stack) );
 			PtWin_Log( "busy %.1f s without a break, then opened %s:\n%s", ( now - s_LastYield )/1000, rel.c_str(), stack );
 		}
-		if ( now - s_LastYield > 250 ) { emscripten_sleep( 0 ); s_LastYield = emscripten_get_now(); }
+		if ( now - s_LastYield > 250 ) { PtPerf_Sleep( 0, PTP_FILEWAIT ); s_LastYield = emscripten_get_now(); }
 	}
 	if ( stat( abs.c_str(), &st )==0 ) return;
 	PtFsWaitNote note( rel.c_str() );		// "waiting for this file" until we return

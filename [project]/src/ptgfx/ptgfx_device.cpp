@@ -3,7 +3,12 @@
 // See ptgfx.h for the overall design.
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "ptgfx_internal.h"
+#ifdef PT_WEB
+#include <emscripten.h>
+#endif
 
 #define PT_MAX_STAGES	8
 #define PT_MAX_RS		256
@@ -71,6 +76,12 @@ static const char *s_FS =
 	"	if ( i==0 ) return vTex0; if ( i==1 ) return vTex1; if ( i==2 ) return vTex2; if ( i==3 ) return vTex3;\n"
 	"	if ( i==4 ) return vTex4; if ( i==5 ) return vTex5; if ( i==6 ) return vTex6; return vTex7;\n"
 	"}\n"
+	// fpsfix.md: every sample in this shader has explicit derivatives (textureGrad, taken at
+	// the top of main). texture() inside a branch or loop needs implicit ones, and the
+	// Direct3D compiler behind ANGLE (Chrome/Firefox on Windows) then can't branch around it:
+	// it runs the samples of every branch for every pixel - all 8 stages' textures, all 18
+	// shadow taps, even with shadows off. (?oldshader: the old way, to compare - PT_SAMPLE /
+	// PT_SHADOW are defined in PtDevice::Init.)
 	"vec4 tex( int s, vec2 c ) {\n"
 	"	if ( s==0 ) return texture( uTex0, c ); if ( s==1 ) return texture( uTex1, c );\n"
 	"	if ( s==2 ) return texture( uTex2, c ); if ( s==3 ) return texture( uTex3, c );\n"
@@ -143,7 +154,7 @@ static const char *s_FS =
 	"	vec2 t = 1.5*uShadowSoft/vec2( textureSize( m, 0 ) );\n"
 	"	float lit = 0.0;\n"
 	"	for ( int i=-1; i<=1; i++ ) for ( int j=-1; j<=1; j++ )\n"
-	"		lit += texture( m, vec3( s.xy + vec2( float(i), float(j) )*t, s.z - shadowBias ) );\n"
+	"		lit += PT_SHADOW( m, vec3( s.xy + vec2( float(i), float(j) )*t, s.z - shadowBias ) );\n"
 	"	vec2 e = min( s.xy, 1.0 - s.xy );\n"
 	"	fade = clamp( min( e.x, e.y )*12.0, 0.0, 1.0 );\n"
 	"	return lit/9.0;\n"
@@ -188,7 +199,7 @@ static const char *s_FS =
 	"					uv = clamp( uv, 0.5/sz, 1.0 - 0.5/sz );\n"
 	"				t = texG( i, uv, dx, dy );\n"
 	"			}\n"
-	"			else t = tex( i, c );\n"
+	"			else t = PT_SAMPLE( i, c, gx[ci], gy[ci] );\n"
 	"			if ( uColorKey!=0 && uKeyed[i]!=0 && t.a<0.5 ) discard;\n"
 	"		}\n"
 	"		vec3 rgb = op( uCOp[i], arg( uCA1[i], cur, t ), arg( uCA2[i], cur, t ), cur, t ).rgb;\n"
@@ -206,7 +217,7 @@ static const char *s_FS =
 	"		if ( uShadowDbg!=0 ) {\n"			// test view 2: blue = inside the shadow map, red = in shadow
 	"			vec3 s = vShadow;\n"
 	"			bool inside = s.x>0.0 && s.x<1.0 && s.y>0.0 && s.y<1.0 && s.z<1.0;\n"
-	"			float lit = inside ? texture( uShadowMap, vec3( s.xy, s.z - shadowBias ) ) : 1.0;\n"
+	"			float lit = inside ? textureGrad( uShadowMap, vec3( s.xy, s.z - shadowBias ), vec2( 0.0 ), vec2( 0.0 ) ) : 1.0;\n"
 	"			cur.rgb = mix( cur.rgb, inside ? vec3( 1.0-lit, 0.0, lit ) : vec3( 0.0, 1.0, 0.0 ), 0.5 );\n"
 	"		}\n"
 	"		else cur.rgb *= sunLight();\n"
@@ -332,8 +343,39 @@ public:
 	GLint		u_HalfPix, u_Sharp, u_ScaleXY;		// render scale (widescreen.md)
 	GLint		u_SFarK, u_SFarO, u_SFarOn;			// far shadow map (widescreen.md)
 
+	// fpsfix.md: the last value sent for each of the device program's uniforms; one that would
+	// not change is not sent (only this device sets them)
+	enum { UC_Screen, UC_HalfPix, UC_ScaleXY, UC_COp, UC_CA1, UC_CA2, UC_AOp, UC_AA1, UC_AA2, UC_TCI, UC_HasTex,
+		UC_Keyed, UC_TexAlpha, UC_Sharp, UC_TFactor, UC_Specular, UC_ColorKey, UC_AlphaFunc, UC_AlphaRef, UC_FogMode,
+		UC_FogColor, UC_FogRange, UC_WxMode, UC_WxTint, UC_WxFog, UC_SRecv, UC_SRot, UC_SProj, UC_SEye, UC_SLightR,
+		UC_SLightU, UC_SLightD, UC_ShadowDark, UC_ShadowSoft, UC_SFarOn, UC_SFarK, UC_SFarO, UC_COUNT };
+	struct UCache { int n; BYTE d[48]; };
+	UCache		m_UC[UC_COUNT];
+	BOOL UCChanged( int slot, const void *p, int bytes )
+	{
+		UCache &u = m_UC[slot];
+		if ( u.n==bytes && !memcmp( u.d, p, bytes ) ) return FALSE;
+		memcpy( u.d, p, bytes ); u.n = bytes;
+		return TRUE;
+	}
+	void U1i( int slot, GLint loc, int v ) { if ( UCChanged( slot, &v, 4 ) ) glUniform1i( loc, v ); }
+	void U1f( int slot, GLint loc, float v ) { if ( UCChanged( slot, &v, 4 ) ) glUniform1f( loc, v ); }
+	void U2f( int slot, GLint loc, float a, float b ) { float v[2] = { a, b }; if ( UCChanged( slot, v, 8 ) ) glUniform2f( loc, a, b ); }
+	void U3f( int slot, GLint loc, float a, float b, float c ) { float v[3] = { a, b, c }; if ( UCChanged( slot, v, 12 ) ) glUniform3f( loc, a, b, c ); }
+	void U4f( int slot, GLint loc, float a, float b, float c, float d ) { float v[4] = { a, b, c, d }; if ( UCChanged( slot, v, 16 ) ) glUniform4f( loc, a, b, c, d ); }
+	void U1iv8( int slot, GLint loc, const GLint *v ) { if ( UCChanged( slot, v, 32 ) ) glUniform1iv( loc, 8, v ); }
+	void UMat3( int slot, GLint loc, const float *m ) { if ( UCChanged( slot, m, 36 ) ) glUniformMatrix3fv( loc, 1, GL_FALSE, m ); }
+
+	// fpsfix.md: the device's own vertex array and a ring of vertex data - each draw's vertices
+	// go after the last one's in one big buffer (no new buffer per draw), and the attribute
+	// layout is set only when the vertex format changes
+	GLuint		m_VAO, m_VBO;
+	DWORD		m_RingCap, m_RingOfs, m_Layout;
+
 	PtDevice()
 	{
+		memset( m_UC, 0, sizeof(m_UC) );
+		m_VAO = m_VBO = 0; m_RingCap = m_RingOfs = 0; m_Layout = 0xFFFFFFFF;
 		ZeroMemory( m_RS, sizeof(m_RS) );
 		ZeroMemory( m_TSS, sizeof(m_TSS) );
 		ZeroMemory( m_pTex, sizeof(m_pTex) );
@@ -377,7 +419,21 @@ public:
 	BOOL Init()
 	{
 		const char *attribs[] = { "aPos", "aDiffuse", "aSpecular", "aTex0", "aTex1", "aTex2", "aTex3", "aTex4", "aTex5", "aTex6", "aTex7" };
-		m_Prog = PtGfx_CompileProgram( s_VS, s_FS, attribs, 11 );
+		// fpsfix.md: sampling with explicit derivatives; ?oldshader in the page address = the
+		// old texture() calls, to compare GPU times
+		BOOL bOld = FALSE;
+#ifdef PT_WEB
+		bOld = EM_ASM_INT({ return /[?&]oldshader/.test(location.search) ? 1 : 0; });
+#endif
+		static char *s_FSFull = NULL;
+		const char *defs = bOld ?
+			"#define PT_SAMPLE(i,c,dx,dy) tex(i,c)\n#define PT_SHADOW(m,p) texture(m,p)\n" :
+			"#define PT_SAMPLE(i,c,dx,dy) texG(i,c,dx,dy)\n#define PT_SHADOW(m,p) textureGrad(m,p,vec2(0.0),vec2(0.0))\n";
+		free( s_FSFull );
+		s_FSFull = (char *)malloc( strlen( defs ) + strlen( s_FS ) + 1 );
+		strcpy( s_FSFull, defs ); strcat( s_FSFull, s_FS );
+		if ( bOld ) PtGL_Log( "device shader: old sampling (?oldshader)" );
+		m_Prog = PtGfx_CompileProgram( s_VS, s_FSFull, attribs, 11 );
 		if ( !m_Prog ) return FALSE;
 		glUseProgram( m_Prog );
 		for ( int s=0; s<PT_MAX_STAGES; s++ ) {
@@ -447,6 +503,16 @@ public:
 			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE );
 			glActiveTexture( GL_TEXTURE0 );
 		}
+		// the init calls above set some uniforms directly: send everything once
+		memset( m_UC, 0, sizeof(m_UC) );
+		glGenVertexArrays( 1, &m_VAO );
+		glGenBuffers( 1, &m_VBO );
+		glBindVertexArray( m_VAO );
+		glBindBuffer( GL_ARRAY_BUFFER, m_VBO );
+		m_RingCap = 4<<20;
+		glBufferData( GL_ARRAY_BUFFER, m_RingCap, NULL, GL_STREAM_DRAW );
+		m_RingOfs = 0;
+		m_Layout = 0xFFFFFFFF;
 		return TRUE;
 	}
 
@@ -455,18 +521,18 @@ public:
 	{
 		PtShadowState &S = g_PtShadow;
 		BOOL on = S.Role==PTSHADOW_RECEIVER && S.bMapReady && S.bCamera && bScreenVerts;
-		glUniform1i( u_SRecv, on ? 1 : 0 );
+		U1i( UC_SRecv, u_SRecv, on ? 1 : 0 );
 		if ( !on ) return;
-		glUniformMatrix3fv( u_SRot, 1, GL_FALSE, S.Rot );
-		glUniform4f( u_SProj, S.Proj[0], S.Proj[1], S.Proj[2], S.Proj[3] );
-		glUniform3f( u_SEye, S.Eye[0], S.Eye[1], S.Eye[2] );
-		glUniform3f( u_SLightR, S.LightR[0], S.LightR[1], S.LightR[2] );
-		glUniform3f( u_SLightU, S.LightU[0], S.LightU[1], S.LightU[2] );
-		glUniform3f( u_SLightD, S.LightD[0], S.LightD[1], S.LightD[2] );
-		glUniform1f( u_ShadowDark, S.Dark );
-		glUniform1f( u_ShadowSoft, S.Soft );
+		UMat3( UC_SRot, u_SRot, S.Rot );
+		U4f( UC_SProj, u_SProj, S.Proj[0], S.Proj[1], S.Proj[2], S.Proj[3] );
+		U3f( UC_SEye, u_SEye, S.Eye[0], S.Eye[1], S.Eye[2] );
+		U3f( UC_SLightR, u_SLightR, S.LightR[0], S.LightR[1], S.LightR[2] );
+		U3f( UC_SLightU, u_SLightU, S.LightU[0], S.LightU[1], S.LightU[2] );
+		U3f( UC_SLightD, u_SLightD, S.LightD[0], S.LightD[1], S.LightD[2] );
+		U1f( UC_ShadowDark, u_ShadowDark, S.Dark );
+		U1f( UC_ShadowSoft, u_ShadowSoft, S.Soft );
 		// widescreen.md: the far map's coordinates from the near map's (see the vertex shader)
-		glUniform1i( u_SFarOn, S.FarSize ? 1 : 0 );
+		U1i( UC_SFarOn, u_SFarOn, S.FarSize ? 1 : 0 );
 		if ( S.FarSize ) {
 			float kxy = 1000.0f/S.FarHalf, kz = 4000.0f/S.FarDepth;		// PTSHADOW_HALF_SIZE / _DEPTH (ptgfx_shadow.cpp)
 			double dc[3] = { S.Centre[0]-S.FarCentre[0], S.Centre[1]-S.FarCentre[1], S.Centre[2]-S.FarCentre[2] };
@@ -474,8 +540,8 @@ public:
 			float ox = (float)( ( dc[0]*S.SunR[0] + dc[1]*S.SunR[1] + dc[2]*S.SunR[2] )/S.FarHalf );
 			float oy = (float)( ( dc[0]*S.SunU[0] + dc[1]*S.SunU[1] + dc[2]*S.SunU[2] )/S.FarHalf );
 			float oz = (float)( ( dc[0]*S.LightD[0] + dc[1]*S.LightD[1] + dc[2]*S.LightD[2] )*4000.0f/S.FarDepth );
-			glUniform2f( u_SFarK, kxy, kz );
-			glUniform3f( u_SFarO, ox, oy, oz );
+			U2f( UC_SFarK, u_SFarK, kxy, kz );
+			U3f( UC_SFarO, u_SFarO, ox, oy, oz );
 		}
 	}
 
@@ -512,11 +578,11 @@ public:
 		if ( !rt ) return;
 
 		glUseProgram( m_Prog );
-		glUniform2f( u_Screen, (float)rt->Width(), (float)rt->Height() );
+		U2f( UC_Screen, u_Screen, (float)rt->Width(), (float)rt->Height() );
 		// widescreen.md: vertices stay in game pixels; the target may be bigger on the GPU
 		BOOL bScaled = rt->IsScaled();
-		glUniform2f( u_HalfPix, 0.5f/rt->ScaleX(), 0.5f/rt->ScaleY() );
-		glUniform2f( u_ScaleXY, rt->ScaleX(), rt->ScaleY() );
+		U2f( UC_HalfPix, u_HalfPix, 0.5f/rt->ScaleX(), 0.5f/rt->ScaleY() );
+		U2f( UC_ScaleXY, u_ScaleXY, rt->ScaleX(), rt->ScaleY() );
 
 		// depth
 		if ( m_RS[D3DRENDERSTATE_ZENABLE] ) {
@@ -557,7 +623,15 @@ public:
 
 		// texture stages
 		GLint cop[8], ca1[8], ca2[8], aop[8], aa1[8], aa2[8], tci[8], hasTex[8], keyed[8], texAlpha[8], sharp[8];
-		for ( int s=0; s<PT_MAX_STAGES; s++ ) {
+		// fpsfix.md: only the stages the shader runs (it stops at the first disabled one); the
+		// rest get fixed values and keep whatever texture they had, so nothing is sent for them
+		int nStages = 0;
+		while ( nStages<PT_MAX_STAGES && m_TSS[nStages][D3DTSS_COLOROP]>D3DTOP_DISABLE ) nStages++;
+		for ( int s=nStages; s<PT_MAX_STAGES; s++ ) {
+			cop[s] = D3DTOP_DISABLE; ca1[s] = ca2[s] = aop[s] = aa1[s] = aa2[s] = tci[s] = 0;
+			hasTex[s] = keyed[s] = texAlpha[s] = sharp[s] = 0;
+		}
+		for ( int s=0; s<nStages; s++ ) {
 			cop[s] = m_TSS[s][D3DTSS_COLOROP];   ca1[s] = m_TSS[s][D3DTSS_COLORARG1]; ca2[s] = m_TSS[s][D3DTSS_COLORARG2];
 			aop[s] = m_TSS[s][D3DTSS_ALPHAOP];   aa1[s] = m_TSS[s][D3DTSS_ALPHAARG1]; aa2[s] = m_TSS[s][D3DTSS_ALPHAARG2];
 			tci[s] = m_TSS[s][D3DTSS_TEXCOORDINDEX] & 0xFFFF;
@@ -566,9 +640,10 @@ public:
 			keyed[s] = t && t->m_bHasSrcKey;
 			texAlpha[s] = t && ( t->m_Format.mask[3] || t->m_bHasSrcKey );
 			sharp[s] = 0;
+			if ( !t ) continue;						// not sampled (uHasTex 0)
+			GLuint glt = t->GetGLTexture();			// (may upload, which binds on the active unit)
 			glActiveTexture( GL_TEXTURE0 + s );
-			if ( !t ) { glBindTexture( GL_TEXTURE_2D, 0 ); continue; }
-			glBindTexture( GL_TEXTURE_2D, t->GetGLTexture() );
+			glBindTexture( GL_TEXTURE_2D, glt );
 			BOOL bLinear = m_TSS[s][D3DTSS_MAGFILTER]==D3DTFG_LINEAR;
 			// widescreen.md: drawn bigger than the game size - point filtering becomes
 			// sharp-bilinear (needs GL_LINEAR), and 1:1 flat 2D with linear filtering too
@@ -582,34 +657,36 @@ public:
 			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, WrapMode( m_TSS[s][D3DTSS_ADDRESSV] ) );
 		}
 		glActiveTexture( GL_TEXTURE0 );
-		glUniform1iv( u_COp, 8, cop ); glUniform1iv( u_CA1, 8, ca1 ); glUniform1iv( u_CA2, 8, ca2 );
-		glUniform1iv( u_AOp, 8, aop ); glUniform1iv( u_AA1, 8, aa1 ); glUniform1iv( u_AA2, 8, aa2 );
-		glUniform1iv( u_TCI, 8, tci ); glUniform1iv( u_HasTex, 8, hasTex ); glUniform1iv( u_Keyed, 8, keyed ); glUniform1iv( u_TexAlpha, 8, texAlpha );
-		glUniform1iv( u_Sharp, 8, sharp );
+		U1iv8( UC_COp, u_COp, cop ); U1iv8( UC_CA1, u_CA1, ca1 ); U1iv8( UC_CA2, u_CA2, ca2 );
+		U1iv8( UC_AOp, u_AOp, aop ); U1iv8( UC_AA1, u_AA1, aa1 ); U1iv8( UC_AA2, u_AA2, aa2 );
+		U1iv8( UC_TCI, u_TCI, tci ); U1iv8( UC_HasTex, u_HasTex, hasTex ); U1iv8( UC_Keyed, u_Keyed, keyed ); U1iv8( UC_TexAlpha, u_TexAlpha, texAlpha );
+		U1iv8( UC_Sharp, u_Sharp, sharp );
 
 		DWORD tf = m_RS[D3DRENDERSTATE_TEXTUREFACTOR];
-		glUniform4f( u_TFactor, ((tf>>16)&0xFF)/255.0f, ((tf>>8)&0xFF)/255.0f, (tf&0xFF)/255.0f, (tf>>24)/255.0f );
-		glUniform1i( u_Specular, m_RS[D3DRENDERSTATE_SPECULARENABLE] ? 1 : 0 );
-		glUniform1i( u_ColorKey, m_RS[D3DRENDERSTATE_COLORKEYENABLE] ? 1 : 0 );
-		glUniform1i( u_AlphaFunc, m_RS[D3DRENDERSTATE_ALPHATESTENABLE] ? (int)m_RS[D3DRENDERSTATE_ALPHAFUNC] : D3DCMP_ALWAYS );
-		glUniform1f( u_AlphaRef, (float)(m_RS[D3DRENDERSTATE_ALPHAREF] & 0xFF) );
+		U4f( UC_TFactor, u_TFactor, ((tf>>16)&0xFF)/255.0f, ((tf>>8)&0xFF)/255.0f, (tf&0xFF)/255.0f, (tf>>24)/255.0f );
+		U1i( UC_Specular, u_Specular, m_RS[D3DRENDERSTATE_SPECULARENABLE] ? 1 : 0 );
+		U1i( UC_ColorKey, u_ColorKey, m_RS[D3DRENDERSTATE_COLORKEYENABLE] ? 1 : 0 );
+		U1i( UC_AlphaFunc, u_AlphaFunc, m_RS[D3DRENDERSTATE_ALPHATESTENABLE] ? (int)m_RS[D3DRENDERSTATE_ALPHAFUNC] : D3DCMP_ALWAYS );
+		U1f( UC_AlphaRef, u_AlphaRef, (float)(m_RS[D3DRENDERSTATE_ALPHAREF] & 0xFF) );
 
 		int fogMode = 0;
 		if ( m_RS[D3DRENDERSTATE_FOGENABLE] )
 			fogMode = m_RS[D3DRENDERSTATE_FOGTABLEMODE]!=D3DFOG_NONE ? 2 : 1;
-		glUniform1i( u_FogMode, fogMode );
-		DWORD fc = m_RS[D3DRENDERSTATE_FOGCOLOR];
-		glUniform4f( u_FogColor, ((fc>>16)&0xFF)/255.0f, ((fc>>8)&0xFF)/255.0f, (fc&0xFF)/255.0f, 1.0f );
-		float fs = *(float *)&m_RS[D3DRENDERSTATE_FOGTABLESTART], fe = *(float *)&m_RS[D3DRENDERSTATE_FOGTABLEEND];
-		glUniform2f( u_FogRange, fs, fe );
+		U1i( UC_FogMode, u_FogMode, fogMode );
+		if ( fogMode ) {
+			DWORD fc = m_RS[D3DRENDERSTATE_FOGCOLOR];
+			U4f( UC_FogColor, u_FogColor, ((fc>>16)&0xFF)/255.0f, ((fc>>8)&0xFF)/255.0f, (fc&0xFF)/255.0f, 1.0f );
+			float fs = *(float *)&m_RS[D3DRENDERSTATE_FOGTABLESTART], fe = *(float *)&m_RS[D3DRENDERSTATE_FOGTABLEEND];
+			U2f( UC_FogRange, u_FogRange, fs, fe );
+		}
 
 		const PtWeatherState &W = g_PtWeather;
 		int wx = 0;
 		if ( W.bWorld && W.bLook ) wx = ( m_RS[D3DRENDERSTATE_ALPHABLENDENABLE] && m_RS[D3DRENDERSTATE_DESTBLEND]==D3DBLEND_ONE ) ? 2 : 1;
-		glUniform1i( u_WxMode, wx );
+		U1i( UC_WxMode, u_WxMode, wx );
 		if ( wx ) {
-			glUniform3f( u_WxTint, W.Tint[0], W.Tint[1], W.Tint[2] );
-			glUniform4f( u_WxFog, W.Fog[0], W.Fog[1], W.Fog[2], W.Density );
+			U3f( UC_WxTint, u_WxTint, W.Tint[0], W.Tint[1], W.Tint[2] );
+			U4f( UC_WxFog, u_WxFog, W.Fog[0], W.Fog[1], W.Fog[2], W.Density );
 		}
 
 		m_bStateDirty = FALSE;
@@ -697,6 +774,10 @@ public:
 	STDMETHODIMP_(HRESULT) SetRenderState( D3DRENDERSTATETYPE rs, DWORD value ) override
 	{
 		if ( (DWORD)rs>=PT_MAX_RS ) return D3D_OK;
+		// fpsfix.md: the game sets the same states again around nearly every draw; an unchanged
+		// value changes nothing (except the DirectX 5 states below, which write stage 0)
+		if ( m_RS[rs]==value && rs!=D3DRENDERSTATE_TEXTUREHANDLE && rs!=D3DRENDERSTATE_TEXTUREMAG && rs!=D3DRENDERSTATE_TEXTUREMIN &&
+			rs!=D3DRENDERSTATE_TEXTUREADDRESS && rs!=D3DRENDERSTATE_TEXTUREMAPBLEND ) return D3D_OK;
 		m_RS[rs] = value;
 		m_bStateDirty = TRUE;
 
@@ -744,6 +825,7 @@ public:
 	STDMETHODIMP_(HRESULT) SetTextureStageState( DWORD stage, D3DTEXTURESTAGESTATETYPE type, DWORD value ) override
 	{
 		if ( stage>=PT_MAX_STAGES || (DWORD)type>=PT_MAX_TSS ) return D3D_OK;
+		if ( m_TSS[stage][type]==value && type!=D3DTSS_ADDRESS ) return D3D_OK;		// fpsfix.md
 		m_TSS[stage][type] = value;
 		if ( type==D3DTSS_ADDRESS ) m_TSS[stage][D3DTSS_ADDRESSU] = m_TSS[stage][D3DTSS_ADDRESSV] = value;
 		m_bStateDirty = TRUE;
@@ -762,6 +844,7 @@ public:
 	{
 		if ( stage>=PT_MAX_STAGES ) return D3D_OK;
 		PtSurface *s = lpTex ? ((PtTexture *)lpTex)->m_pSurface : NULL;
+		if ( s==m_pTex[stage] ) return D3D_OK;					// fpsfix.md
 		if ( s ) s->AddRef();
 		if ( m_pTex[stage] ) m_pTex[stage]->Release();
 		m_pTex[stage] = s;
@@ -826,6 +909,11 @@ public:
 		int texOfs = offset;
 		int stride = offset + nTex*8;
 
+		// a bound texture whose pixels changed since (Lock/Unlock) needs its upload (ApplyState):
+		// the game setting the same texture again no longer marks the state dirty (fpsfix.md)
+		if ( !m_bStateDirty )
+			for ( int s=0; s<PT_MAX_STAGES; s++ )
+				if ( m_pTex[s] && m_pTex[s]->m_bDirty && !m_pTex[s]->m_bGPUNewer ) { m_bStateDirty = TRUE; break; }
 		if ( m_bStateDirty ) ApplyState();
 
 		// shadows: keep caster triangles (characters while casting, the map while it
@@ -847,23 +935,44 @@ public:
 		}
 		ApplyShadow( posSize==4 );
 
-		glBindVertexArray( g_PtGL.VAO );
-		glBindBuffer( GL_ARRAY_BUFFER, g_PtGL.VBO );
-		glBufferData( GL_ARRAY_BUFFER, stride*count, lpVerts, GL_STREAM_DRAW );
+		// fpsfix.md: vertices go into the ring after the last draw's (start on a whole vertex, so
+		// the draw can begin there); a full ring starts over in fresh storage (the GPU may still
+		// be reading the old). A new buffer per draw was the most expensive call in the browser.
+		glBindVertexArray( m_VAO );
+		glBindBuffer( GL_ARRAY_BUFFER, m_VBO );
+		DWORD bytes = (DWORD)stride*count;
+		if ( bytes>m_RingCap/2 ) {
+			while ( bytes>m_RingCap/2 ) m_RingCap *= 2;
+			glBufferData( GL_ARRAY_BUFFER, m_RingCap, NULL, GL_STREAM_DRAW );
+			m_RingOfs = 0;
+		}
+		DWORD ofs = ( m_RingOfs + stride - 1 )/stride*stride;
+		if ( ofs + bytes > m_RingCap ) {
+			glBufferData( GL_ARRAY_BUFFER, m_RingCap, NULL, GL_STREAM_DRAW );
+			ofs = 0;
+		}
+		glBufferSubData( GL_ARRAY_BUFFER, ofs, bytes, lpVerts );
+		m_RingOfs = ofs + bytes;
 
-		glEnableVertexAttribArray( 0 );
-		glVertexAttribPointer( 0, posSize, GL_FLOAT, GL_FALSE, stride, (void *)0 );
-		if ( posSize==3 ) glVertexAttrib4f( 0, 0, 0, 0, 1 );
-		if ( diffuseOfs>=0 ) { glEnableVertexAttribArray( 1 ); glVertexAttribPointer( 1, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void *)(size_t)diffuseOfs ); }
-		else { glDisableVertexAttribArray( 1 ); glVertexAttrib4f( 1, 1, 1, 1, 1 ); }
-		if ( specularOfs>=0 ) { glEnableVertexAttribArray( 2 ); glVertexAttribPointer( 2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void *)(size_t)specularOfs ); }
-		else { glDisableVertexAttribArray( 2 ); glVertexAttrib4f( 2, 0, 0, 0, 1 ); }
-		for ( int t=0; t<PT_MAX_STAGES; t++ ) {
-			if ( t<nTex ) { glEnableVertexAttribArray( 3+t ); glVertexAttribPointer( 3+t, 2, GL_FLOAT, GL_FALSE, stride, (void *)(size_t)(texOfs + t*8) ); }
-			else { glDisableVertexAttribArray( 3+t ); glVertexAttrib4f( 3+t, 0, 0, 0, 1 ); }
+		// attribute layout: only when the vertex format changes (the device's own vertex array
+		// keeps it; the constant values of unused attributes are set by nobody else)
+		DWORD layout = ( fvf & 0xFFFF ) | ( (DWORD)stride<<16 );
+		if ( layout!=m_Layout ) {
+			m_Layout = layout;
+			glEnableVertexAttribArray( 0 );
+			glVertexAttribPointer( 0, posSize, GL_FLOAT, GL_FALSE, stride, (void *)0 );
+			if ( posSize==3 ) glVertexAttrib4f( 0, 0, 0, 0, 1 );
+			if ( diffuseOfs>=0 ) { glEnableVertexAttribArray( 1 ); glVertexAttribPointer( 1, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void *)(size_t)diffuseOfs ); }
+			else { glDisableVertexAttribArray( 1 ); glVertexAttrib4f( 1, 1, 1, 1, 1 ); }
+			if ( specularOfs>=0 ) { glEnableVertexAttribArray( 2 ); glVertexAttribPointer( 2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void *)(size_t)specularOfs ); }
+			else { glDisableVertexAttribArray( 2 ); glVertexAttrib4f( 2, 0, 0, 0, 1 ); }
+			for ( int t=0; t<PT_MAX_STAGES; t++ ) {
+				if ( t<nTex ) { glEnableVertexAttribArray( 3+t ); glVertexAttribPointer( 3+t, 2, GL_FLOAT, GL_FALSE, stride, (void *)(size_t)(texOfs + t*8) ); }
+				else { glDisableVertexAttribArray( 3+t ); glVertexAttrib4f( 3+t, 0, 0, 0, 1 ); }
+			}
 		}
 
-		glDrawArrays( mode, 0, count );
+		glDrawArrays( mode, ofs/stride, count );
 		g_PtStats.Draws++;
 		g_PtStats.Verts += count;
 		if ( g_PtTrace ) TraceDraw( mode, fvf, (BYTE *)lpVerts, count, stride, diffuseOfs, nTex );

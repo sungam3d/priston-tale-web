@@ -532,6 +532,9 @@ static void BuildMap()
 	BOOL bMesh = FALSE;
 	for ( int m=0; m<PTSHADOW_MESH_SLOTS; m++ ) if ( S.Mesh[m].nBatches ) bMesh = TRUE;
 	if ( !S.Chars.nVerts && !prev.nVerts && !bMesh ) return;
+	PTPERF_TIME( PTP_SHADOW );				// fpsfix.md
+	PTPERF_SET( PTP_SHADOWMAP, S.MapSize );
+	PTPERF_SET( PTP_FARMAP, S.FarSize );
 
 	glBindFramebuffer( GL_FRAMEBUFFER, S.FBO );
 	glViewport( 0, 0, S.MapSize, S.MapSize );

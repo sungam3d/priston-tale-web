@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "ptplatform/ptperf.h"		// main-thread waits are timed for the performance overlay (fpsfix.md)
 
 void PtWin_Log( const char *szFormat, ... );		// browser console: "[ptwin] ..."
 

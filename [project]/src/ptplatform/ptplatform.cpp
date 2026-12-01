@@ -18,6 +18,74 @@ void PtWin_SetKeyDown( int vk, BOOL bDown );		// ptwin: GetKeyState
 #endif
 
 #include "ptplatform.h"
+#include "ptperf.h"
+
+#ifdef PT_WEB
+#include <emscripten/heap.h>
+#include <unistd.h>
+//////////////////////////////////////////////////////////////////////////////
+// Performance overlay (ptperf.h, web\perf.js, fpsfix.md)
+//////////////////////////////////////////////////////////////////////////////
+extern "C" {
+double g_PtPerf[PTP_COUNT];
+int g_PtPerfPresents = 0;
+
+double PtPerf_Now( void ) { return emscripten_get_now(); }
+
+void PtPerf_Sleep( int ms, int slot )
+{
+	double t = emscripten_get_now();
+	emscripten_sleep( ms );
+	g_PtPerf[slot] += emscripten_get_now() - t;
+}
+}
+
+// a copy of the slots to the page, if it listens (Module.ptPerfFrame(values))
+EM_JS( void, PtPerf_Push, ( const double *p, int n ), {
+	var f = Module['ptPerfFrame'];
+	if ( f ) f( HEAPF64.slice( p>>3, ( p>>3 ) + n ) );
+} );
+
+// fpsfix.md: the frame loop's turn for the browser. Waits for the display's next refresh
+// (requestAnimationFrame) instead of a setTimeout(0): the game then runs its frame inside that
+// refresh, so what it draws is shown at once and frames follow the monitor (vsync). A
+// setTimeout(0) is stretched to 4+ ms once nested and runs whenever, not when the screen updates.
+// - page hidden (another tab, minimised): no refreshes happen, so a short timer keeps the game
+//   (and its connection) going, as before
+// - no refresh within 100 ms (the browser stopped drawing the page): the timer wins
+EM_ASYNC_JS( void, PtWeb_WaitFrame, ( void ), {
+	await new Promise( function ( resolve ) {
+		var done = false, timer = 0;
+		function go() { if ( done ) return; done = true; clearTimeout( timer ); resolve(); }
+		if ( document.hidden ) { timer = setTimeout( go, 4 ); return; }
+		requestAnimationFrame( go );
+		timer = setTimeout( go, 100 );
+	} );
+} );
+
+EM_JS( void, PtPerf_GpuMark, ( int bEnd ), {
+	var f = Module['ptPerfGpu'];
+	if ( f ) f( bEnd );
+} );
+
+extern "C" void PtPerf_FrameMark( void )
+{
+	static double s_Last = 0;
+	double now = emscripten_get_now();
+	// a pass of the loop that drew nothing (no game tick due yet, fpsfix.md) is part of the
+	// next frame that does: keep adding up
+	if ( s_Last && !g_PtPerfPresents ) return;
+	g_PtPerfPresents = 0;
+	if ( s_Last ) {
+		g_PtPerf[PTP_FRAME] = now - s_Last;
+		g_PtPerf[PTP_HEAPMB] = emscripten_get_heap_size() / 1048576.0;
+		g_PtPerf[PTP_HEAPTOPMB] = (double)(size_t)sbrk( 0 ) / 1048576.0;
+		PtPerf_Push( g_PtPerf, PTP_COUNT );
+	}
+	s_Last = now;
+	memset( g_PtPerf, 0, sizeof(double)*PTP_NFRAME );
+}
+#endif
 
 static SDL_Window	*s_pWindow = NULL;
 static HWND			s_hWnd = NULL;
@@ -121,6 +189,10 @@ BOOL PtPlat_Attach( HWND hWnd, WNDPROC pfnGameProc )
 	if ( s_pWindow ) return FALSE;
 	SDL_SetMainReady();
 	if ( SDL_InitSubSystem( SDL_INIT_VIDEO | SDL_INIT_EVENTS )!=0 ) { printf( "[ptplatform] SDL init failed: %s\n", SDL_GetError() ); return FALSE; }
+	// fpsfix.md: SDL_GL_SwapWindow must not hand the browser a turn (emscripten_sleep(0), a
+	// setTimeout of 4+ ms): the frame loop waits for the display once a frame (PtWeb_WaitFrame).
+	// The hint also stops SDL_Delay yielding; the game never calls it.
+	SDL_SetHint( SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0" );
 	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 3 );
 	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 0 );
 	SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES );
@@ -425,7 +497,16 @@ void PtPlat_PumpEvents()
 	void PtWin_FrameDone();
 	PtWin_FrameDone();
 	EM_ASM( { Module['ptFrames'] = ( Module['ptFrames'] | 0 ) + 1; } );
-	emscripten_sleep( 0 );			// let the browser show the frame and deliver input
+	PtPerf_FrameMark();				// fpsfix.md: the finished frame to the page's overlay
+	{								// let the browser show the frame and deliver input: wait for the next refresh
+		double t = emscripten_get_now();
+		PtWeb_WaitFrame();
+		g_PtPerf[PTP_YIELD] += emscripten_get_now() - t;
+		void PtWin_NoteYield();
+		PtWin_NoteYield();			// PeekMessage's own 50 ms yield needn't fire as well
+	}
+	PtPerf_GpuMark( 0 );
+	PTPERF_TIME( PTP_INPUT );
 #endif
 	PtPlat_PumpInput();
 #ifdef PT_WEB

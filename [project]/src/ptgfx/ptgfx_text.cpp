@@ -466,6 +466,8 @@ static PFN_DrawTextA				Real_DrawTextA = DrawTextA;
 
 BOOL WINAPI PtText_TextOutA( HDC hdc, int x, int y, LPCSTR lpString, int c )
 {
+	PTPERF_TIME( PTP_TEXT );
+	PTPERF_ADD( PTP_TEXTCALLS, 1 );
 	PtFont *f;
 	PtTarget t;
 	if ( !lpString || !( f = GetFont( hdc ) ) || !GetTarget( hdc, t ) ) return Real_TextOutA( hdc, x, y, lpString, c );
@@ -529,6 +531,8 @@ BOOL WINAPI PtText_GetTextMetricsA( HDC hdc, LPTEXTMETRICA lptm )
 // DrawText: the game uses DT_LEFT / DT_RIGHT / DT_WORDBREAK; the common rest is here too.
 int WINAPI PtText_DrawTextA( HDC hdc, LPCSTR lpchText, int cchText, LPRECT lprc, UINT format )
 {
+	PTPERF_TIME( PTP_TEXT );
+	PTPERF_ADD( PTP_TEXTCALLS, 1 );
 	PtFont *f;
 	PtTarget t;
 	BOOL bCalc = ( format & DT_CALCRECT )!=0;

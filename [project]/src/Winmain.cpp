@@ -17,6 +17,7 @@
 #ifdef PT_WEB
 #include <emscripten.h>
 #include "lang\\pt_lang.h"
+#include "ptplatform\\ptperf.h"		// performance overlay (fpsfix.md)
 extern "C" void PtFs_Preload();
 // Start-up in steps: the time each took into the log, and the browser gets its turn between
 // them - one long stretch without it and Firefox calls the page stuck ("slowing down")
@@ -34,6 +35,7 @@ static void PtWeb_StartStep( const char *szDone )
 // once per frame (PlayD3D), and only when the version changed - the page never
 // calls into the game itself.
 static int s_WebViewCells = 0;
+static int s_WebSmooth = 1;			// fpsfix.md: draw every display refresh, blending between game ticks
 static void PtWeb_PollOptions()
 {
 	static int s_Version = -1;
@@ -47,6 +49,7 @@ static void PtWeb_PollOptions()
 	PtWeather_Setting = EM_ASM_INT({ var o = Module['ptOpts']; return o && o.weather ? (o.weather|0) : 0; });
 	PtSound_SetMasterVolume( (float)music, (float)effects );
 	PtLang_Set( EM_ASM_INT({ var o = Module['ptOpts']; return o && o.lang ? (o.lang|0) : 0; }) );
+	s_WebSmooth = EM_ASM_INT({ var o = Module['ptOpts']; return o && o.smooth===false ? 0 : 1; });
 }
 #endif
 #include "smwsock.h"
@@ -1254,7 +1257,10 @@ INT WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPreInst, LPSTR lpCmdLine,INT nCmd
 			PtPlat_PumpEvents();
 			EnterCriticalSection( &cSection_Main );
 			PlayD3D();
-			PlayRecvMessageQue();
+			{
+				PTPERF_TIME( PTP_NET );
+				PlayRecvMessageQue();
+			}
 			LeaveCriticalSection( &cSection_Main );
 		}
 		else
@@ -3076,6 +3082,100 @@ static void PtWeb_PollDisplay()
 		EM_ASM_INT({ var r = Module['ptRenderActual']; return r ? r.w|0 : 0; }),
 		EM_ASM_INT({ var r = Module['ptRenderActual']; return r ? r.h|0 : 0; }) );
 }
+
+//////////////////////////////////////////////////////////////////////////////
+// fpsfix.md: smooth motion above the game's 70 ticks a second. The game moves everything once
+// per tick (PlayMain); the web build draws once per display refresh (120+ Hz), and each drawn
+// frame places characters and the camera between the state before the last tick and after it,
+// by how far time has got towards the next tick. The real values are put back right after
+// drawing, so game logic, the server and hit tests never see blended ones.
+//////////////////////////////////////////////////////////////////////////////
+struct PtLerpChar { int x, y, z, ay; DWORD frame; smMOTIONINFO *mi; int flag; };
+static PtLerpChar s_LerpPrev[OTHER_PLAYER_MAX+1];		// before the last tick ([OTHER_PLAYER_MAX] = the player)
+static PtLerpChar s_LerpLive[OTHER_PLAYER_MAX+1];		// the real values while a blended frame is drawn
+static BOOL s_LerpHavePrev = FALSE, s_LerpApplied = FALSE;
+static int s_LerpCamPrev[3];								// any, ViewAnx, ViewDist before the last tick
+
+static smCHAR *PtLerp_Char( int i )
+{
+	if ( i<OTHER_PLAYER_MAX ) return &chrOtherPlayer[i];
+	// the player, unless it is one of chrOtherPlayer (then it is blended there)
+	if ( !lpCurPlayer || ( lpCurPlayer>=chrOtherPlayer && lpCurPlayer<chrOtherPlayer+OTHER_PLAYER_MAX ) ) return NULL;
+	return lpCurPlayer;
+}
+static void PtLerp_Get( smCHAR *c, PtLerpChar &s )
+{
+	s.x = c->pX; s.y = c->pY; s.z = c->pZ; s.ay = c->Angle.y;
+	s.frame = c->frame; s.mi = c->MotionInfo; s.flag = c->Flag;
+}
+// before each game tick
+static void PtLerp_Snapshot()
+{
+	for ( int i=0; i<=OTHER_PLAYER_MAX; i++ ) {
+		smCHAR *c = PtLerp_Char( i );
+		if ( c && c->Flag ) PtLerp_Get( c, s_LerpPrev[i] );
+		else s_LerpPrev[i].flag = 0;
+	}
+	s_LerpCamPrev[0] = any; s_LerpCamPrev[1] = ViewAnx; s_LerpCamPrev[2] = ViewDist;
+	s_LerpHavePrev = TRUE;
+}
+static int PtLerp_Int( int a, int b, float t ) { return a + (int)floorf( (float)( b - a )*t + 0.5f ); }
+static int PtLerp_Angle( int a, int b, float t )		// the short way round (ANGCLIP = 4095)
+{
+	int d = ( ( b - a + ANGLE_180 ) & ANGCLIP ) - ANGLE_180;
+	return ( a + (int)floorf( d*t + 0.5f ) ) & ANGCLIP;
+}
+// the camera angles / distance for this drawn frame
+static void PtLerp_Camera( float t, int *pAny, int *pViewAnx, int *pViewDist )
+{
+	*pAny = any; *pViewAnx = ViewAnx; *pViewDist = ViewDist;
+	if ( !s_LerpHavePrev ) return;
+	*pAny = PtLerp_Angle( s_LerpCamPrev[0]&ANGCLIP, any&ANGCLIP, t );
+	*pViewAnx = PtLerp_Angle( s_LerpCamPrev[1]&ANGCLIP, ViewAnx&ANGCLIP, t );
+	*pViewDist = PtLerp_Int( s_LerpCamPrev[2], ViewDist, t );
+}
+// characters to their blended places; PtLerp_Restore puts the real values back
+static void PtLerp_Apply( float t )
+{
+	s_LerpApplied = FALSE;
+	if ( !s_LerpHavePrev ) return;
+	const int JUMP = 128*fONE;							// further in one tick = a teleport/warp: no blending
+	for ( int i=0; i<=OTHER_PLAYER_MAX; i++ ) {
+		smCHAR *c = PtLerp_Char( i );
+		PtLerpChar &live = s_LerpLive[i];
+		live.flag = 0;
+		if ( !c || !c->Flag ) continue;
+		const PtLerpChar &p = s_LerpPrev[i];
+		PtLerp_Get( c, live );
+		if ( !p.flag ) continue;						// appeared this tick
+		if ( abs( c->pX - p.x )<JUMP && abs( c->pY - p.y )<JUMP && abs( c->pZ - p.z )<JUMP ) {
+			c->pX = PtLerp_Int( p.x, c->pX, t );
+			c->pY = PtLerp_Int( p.y, c->pY, t );
+			c->pZ = PtLerp_Int( p.z, c->pZ, t );
+		}
+		c->Angle.y = PtLerp_Angle( p.ay&ANGCLIP, c->Angle.y&ANGCLIP, t );
+		// animation: frames count in 1/160 of a key frame; blend within the same motion
+		// only, going forwards (a loop back or a new motion shows as it is)
+		if ( p.mi==c->MotionInfo && c->frame>=p.frame && c->frame-p.frame<=160*8 )
+			c->frame = p.frame + (DWORD)floorf( (float)( c->frame - p.frame )*t + 0.5f );
+	}
+	s_LerpApplied = TRUE;
+}
+static void PtLerp_Restore()
+{
+	if ( !s_LerpApplied ) return;
+	s_LerpApplied = FALSE;
+	for ( int i=0; i<=OTHER_PLAYER_MAX; i++ ) {
+		const PtLerpChar &live = s_LerpLive[i];
+		if ( !live.flag ) continue;
+		smCHAR *c = PtLerp_Char( i );
+		if ( !c ) continue;
+		c->pX = live.x; c->pY = live.y; c->pZ = live.z; c->Angle.y = live.ay;
+		c->frame = live.frame;
+	}
+}
+struct PtLerpGuard { ~PtLerpGuard() { PtLerp_Restore(); } };	// every return out of PlayD3D
+BOOL g_PtExtraFrame = FALSE;		// drawing without a game tick since the last frame (smooth motion)
 #endif
 
 void PlayD3D()
@@ -3112,7 +3212,15 @@ void PlayD3D()
 	}
 
 	if ( FrameSkipTimer>dwTime ) {
+#ifdef PT_WEB
+		// fpsfix.md: no game tick due yet. In the world with smooth motion on, the frame is drawn
+		// anyway, blended further towards the next tick; otherwise there is nothing new to draw.
+		// Either way the frame loop then waits for the display's next refresh (PtWeb_WaitFrame) -
+		// sleeping to the tick here was a setTimeout that ignored the display.
+		if ( !( s_WebSmooth && GameMode==2 ) ) return;
+#else
 		Sleep( FrameSkipTimer-dwTime );
+#endif
 		dwTime = GetCurrentTime();
 		dwLastPlayTime = dwTime;
 	}
@@ -3120,10 +3228,22 @@ void PlayD3D()
 	pRealCursorPos.x = pCursorPos.x;
 	pRealCursorPos.y = pCursorPos.y;
 
+#ifdef PT_WEB
+	PTPERF_SET( PTP_GAMEMODE, GameMode );
+	PTPERF_SET( PTP_VIEWCELLS, s_WebViewCells );
+	double tLogic = PtPerf_Now(), wLogic = PtPerf_Waits();
+	int nTicks = 0;
+#endif
 	while(1) {
 		if ( FrameSkipTimer>=dwTime ) break;
 
 		FrameSkipTimer += FPS_TIME;
+		PTPERF_ADD( PTP_TICKS, 1 );
+#ifdef PT_WEB
+		nTicks++;
+		if ( GameMode==2 ) PtLerp_Snapshot();		// fpsfix.md: the state before this tick
+		else s_LerpHavePrev = FALSE;
+#endif
 
 		switch( GameMode ) {
 		case 1:
@@ -3158,6 +3278,22 @@ void PlayD3D()
 		MainLoopCount++;
 		dwLastOverSpeedCount++;
 	}
+#ifdef PT_WEB
+	PTPERF_ADD( PTP_LOGIC, ( PtPerf_Now()-tLogic ) - ( PtPerf_Waits()-wLogic ) );
+	PTPERF_TIME( PTP_RENDER );			// the rest of PlayD3D (every return below)
+	// fpsfix.md: smooth motion - how far between the last tick and the next this frame is drawn
+	// (0..1), and whether it follows no tick at all (things the game steps once per drawn frame
+	// - texture animation, camera follow, camera shake - then wait for the next one)
+	BOOL bSmooth = s_WebSmooth && GameMode==2 && s_LerpHavePrev;
+	g_PtExtraFrame = bSmooth && nTicks==0;
+	float fLerpT = 1.0f;
+	if ( bSmooth ) {
+		fLerpT = (float)( ( emscripten_get_now() - ( (double)FrameSkipTimer - FPS_TIME ) ) / FPS_TIME );
+		if ( fLerpT<0 ) fLerpT = 0;
+		if ( fLerpT>1 ) fLerpT = 1;
+	}
+	PtLerpGuard lerpGuard;				// the real positions back at every return
+#endif
 
 	if ( ParkPlayMode ) {
 		if ( ParkPlayMode<0 ) {
@@ -3232,6 +3368,10 @@ void PlayD3D()
 
 
 	//홍호동 추가(카메라 이펙트)      아래부분 수정입니다.
+#ifdef PT_WEB
+	if ( g_PtExtraFrame ) ;				// fpsfix.md: the shake steps once per game tick
+	else
+#endif
 	if( WaveCameraFlag && WaveCameraMode ) // && g_IsCreateFilterEffect )
 	{
 		WaveCameraTimeCount++;
@@ -3256,7 +3396,16 @@ void PlayD3D()
 		WaveCameraFlag = FALSE;
 	}
 
-	GetMoveLocation( 0 , 0, -(ViewDist<<FLOATNS), ViewAnx&ANGCLIP, any, 0 );
+	// fpsfix.md: smooth motion - characters and the camera's angles / distance between the last
+	// tick and the next (the real values come back when PlayD3D returns)
+	int camAny = any, camAnx = ViewAnx, camDist = ViewDist;
+#ifdef PT_WEB
+	if ( bSmooth && !DebugPlayer ) {
+		PtLerp_Apply( fLerpT );
+		PtLerp_Camera( fLerpT, &camAny, &camAnx, &camDist );
+	}
+#endif
+	GetMoveLocation( 0 , 0, -(camDist<<FLOATNS), camAnx&ANGCLIP, camAny, 0 );
 	//GetMoveLocation( 0 , 0, -(dist<<FLOATNS), anx, any, 0 );
 	if ( GeoResult_X==GeoResult.x && GeoResult_Y==GeoResult.y && GeoResult_Z==GeoResult.z ) {
 		pX += lpCurPlayer->pX - TargetPosi.x;
@@ -3346,7 +3495,7 @@ void PlayD3D()
 	dwLevelQuestSum = sinQuest_levelLog&0x576321cc;
 
 	//화면 렌더링 함수
-	smPlayD3D( pX, pY, pZ, (ViewAnx&ANGCLIP), (any&ANGCLIP), (anz&ANGCLIP) );
+	smPlayD3D( pX, pY, pZ, ((DebugPlayer ? ViewAnx : camAnx)&ANGCLIP), ((DebugPlayer ? any : camAny)&ANGCLIP), (anz&ANGCLIP) );
 
 	dwChkSum = 0;
 	for(cnt=0;cnt<SIN_MAX_USE_SKILL;cnt++) {
@@ -5736,6 +5885,10 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 
 	if ( AutoCameraFlag ) {
 
+#ifdef PT_WEB
+		extern BOOL g_PtExtraFrame;
+		if ( !g_PtExtraFrame )			// fpsfix.md: follows once per game tick
+#endif
 		TraceCameraMain();
 
 		x = TraceCameraPosi.x;
@@ -5979,6 +6132,9 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 
 	EndRender();
 	//텍스쳐 프레임 증가
+#ifdef PT_WEB
+	if ( !g_PtExtraFrame )				// fpsfix.md: texture animation steps once per game tick
+#endif
 	IncTextureFrame();
 
 

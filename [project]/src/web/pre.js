@@ -237,13 +237,21 @@ Module['preRun'].push(function () {
 	var outbox = [];			// page: messages before the server worker exists
 	var ready = false;
 
+	// fpsfix.md: traffic counters for the performance overlay (web\perf.js); recvMs is game
+	// code run straight from the socket event, outside the game's own frame
+	var stats = Module['ptNetStats'] = { inBytes: 0, inMsgs: 0, outBytes: 0, outMsgs: 0, recvMs: 0 };
 	function deliver(m) {
+		var t = performance.now();
 		var bytes = m[3], p = _malloc(bytes.length || 1);
 		HEAPU8.set(bytes, p);
 		Module['_PtNet_Receive'](m[0], m[1], m[2], p, bytes.length);
 		_free(p);
+		stats.recvMs += performance.now() - t;
 	}
-	function receive(m) { if (ready) deliver(m); else inbox.push(m); }
+	function receive(m) {
+		if (m[0] === 4) { stats.inBytes += m[3].length; stats.inMsgs++; }
+		if (ready) deliver(m); else inbox.push(m);
+	}
 
 	Module['onRuntimeInitialized'] = function () {
 		ready = true;
@@ -286,6 +294,7 @@ Module['preRun'].push(function () {
 		Module['print']('[web] offline server starting in a worker');
 	};
 	Module['ptNetPost'] = function (kind, link, port, bytes) {
+		if (kind === 4) { stats.outBytes += bytes.length; stats.outMsgs++; }
 		if (Module['ptServerUrl']) return remotePost(kind, link, port, bytes);
 		var m = [kind, link, port, bytes];
 		if (Module['ptServerWorker']) Module['ptServerWorker'].postMessage({ ptnet: m }, [bytes.buffer]);
@@ -297,6 +306,7 @@ Module['preRun'].push(function () {
 	// server.exe on that port and passes the bytes both ways. Same messages as the
 	// worker link: 1 connect 2 accepted 3 refused 4 data 5 closed.
 	var sockets = {};
+	stats.sockets = function () { var n = 0; for (var k in sockets) if (sockets[k].open) n++; return n; };
 	function bridgeUrl(port) {
 		var u = new URL(Module['ptServerUrl'], location.href);
 		u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';

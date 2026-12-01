@@ -310,3 +310,6 @@ extern PtWeatherState g_PtWeather;
 #else
 #define PTGL_GLSL_HEADER "#version 330 core\n"
 #endif
+
+// fpsfix.md: GL calls counted for the page's performance overlay (browser build)
+#include "ptgfx_stats.h"

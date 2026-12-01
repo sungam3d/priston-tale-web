@@ -90,7 +90,8 @@
 	function vol(v, on) { return on ? Math.pow(v/100, 2) : 0; }		// slider 0-100, felt as linear
 	function pushLive() {
 		Module.ptOpts = { v: ++version, music: vol(s.music, s.musicOn), effects: vol(s.effects, s.effectsOn),
-			view: s.view==VIEW_GAME ? 0 : s.view, weather: s.wxOwn ? 1 + (s.wxKind|0) : 0, lang: s.lang|0 };
+			view: s.view==VIEW_GAME ? 0 : s.view, weather: s.wxOwn ? 1 + (s.wxKind|0) : 0, lang: s.lang|0,
+			smooth: s.smooth !== false };		// fpsfix.md: draw between game ticks (default on)
 		Module.ptShadowDark = s.shadowDark;
 		Module.ptShadowQuality = s.shadowQuality;
 	}
@@ -250,6 +251,10 @@
 		'<div class="pt-row"><label for="setView">Draw distance</label><div class="ctl">' +
 			'<input type="range" id="setView" min="' + VIEW_MIN + '" max="' + VIEW_MAX + '" step="2"><span class="val" id="setViewV"></span></div></div>' +
 		'<p class="note">Further is slower: the game draws everything on the CPU. Changes as you drag.</p>' +
+		'<div class="pt-row"><label>Smooth motion</label><div class="ctl"><span class="pt-seg" id="setSmooth">' +
+			'<button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span></div></div>' +
+		'<p class="note">On: a new picture every screen refresh (120 Hz and up), with characters and the camera placed between ' +
+			'the game\'s 70 steps a second. Off: at most 70 frames a second, as the original. Changes straight away.</p>' +
 		'<div class="pt-row"><label>Invert camera</label><div class="ctl"><span class="pt-seg" id="setCameraInvert">' +
 			'<button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span></div></div>' +
 		'<p class="note">Reverses the left/right camera rotation (arrow keys and drag). Needs a restart.</p>' +
@@ -322,6 +327,7 @@
 		$('setView').value = s.view;
 		$('setViewV').textContent = viewText(s.view);
 		seg('setCameraInvert', s.cameraInvert ? 1 : 0);
+		seg('setSmooth', s.smooth !== false ? 1 : 0);
 		seg('setWxMode', s.wxOwn ? 1 : 0);
 		$('setWeather').value = s.wxKind;
 		$('setWeather').disabled = !s.wxOwn;
@@ -350,6 +356,7 @@
 
 	$('setQuality').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { s.quality = v; change(); } });
 	$('setShadows').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { s.shadows = v == '1'; change(); } });
+	$('setSmooth').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { s.smooth = v == '1'; change(); } });
 	$('setShadowQ').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { s.shadowQuality = +v; change(); } });
 	// sliders: while dragging (input) and when let go (change)
 	function slider(id, set) {

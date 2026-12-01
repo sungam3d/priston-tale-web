@@ -206,6 +206,7 @@ DWORD PtSurface::PixelRGBA( int x, int y ) const
 GLuint PtSurface::GetGLTexture()
 {
 	if ( m_GLTex && (!m_bDirty || m_bGPUNewer) ) return m_GLTex;
+	PTPERF_TIME( PTP_UPLOAD );
 	if ( !m_GLTex ) glGenTextures( 1, &m_GLTex );
 	glBindTexture( GL_TEXTURE_2D, m_GLTex );
 	g_PtStats.Uploads++;
@@ -552,6 +553,7 @@ static BOOL DrawOverlayLayer( DWORD *bits, int stride, GLuint tex, const RECT &r
 {
 	int w = r.right-r.left, h = r.bottom-r.top;
 	if ( w<=0 || h<=0 ) return FALSE;
+	PTPERF_TIME( PTP_TEXT );
 	DWORD *rgba = (DWORD *)malloc( (size_t)w*h*4 );
 	if ( !rgba ) return FALSE;
 	for ( int y=0; y<h; y++ ) {
@@ -741,6 +743,9 @@ BOOL PtGfx_InitGL( HWND hWnd )
 	g_PtGL.hWnd = hWnd;
 	if ( !PtGL_CreateContext( hWnd ) ) return FALSE;
 	g_PtGL.bContext = TRUE;
+#ifdef PT_WEB
+	PtGLCache_Reset();						// a new context: nothing known about its state (fpsfix.md)
+#endif
 
 	const char *attribs[] = { "aPos", "aTex" };
 	g_PtGL.Prog2D = PtGfx_CompileProgram( s_VS2D, s_FS2D, attribs, 2 );
@@ -762,6 +767,18 @@ BOOL PtGfx_InitGL( HWND hWnd )
 void PtGfx_BindRenderTarget( PtSurface *pSurface )
 {
 	if ( !pSurface || !pSurface->m_FBO ) return;
+#ifdef PT_WEB
+	// fpsfix.md: texture units the device left alone may still hold this target's own texture;
+	// WebGL refuses every draw while a bound texture is also being drawn into (a feedback loop)
+	if ( pSurface->m_GLTex ) {
+		for ( int u=0; u<10; u++ ) {
+			if ( g_PtGLC.Tex[u]!=pSurface->m_GLTex ) continue;
+			glActiveTexture( GL_TEXTURE0 + u );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glActiveTexture( GL_TEXTURE0 );
+	}
+#endif
 	glBindFramebuffer( GL_FRAMEBUFFER, pSurface->m_FBO );
 	glViewport( 0, 0, pSurface->PhysW(), pSurface->PhysH() );		// widescreen.md: GPU size
 	g_PtGL.pBound = pSurface;
@@ -907,11 +924,16 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 	glBindVertexArray( g_PtGL.VAO );
 	glBindBuffer( GL_ARRAY_BUFFER, g_PtGL.VBO );
 	glBufferData( GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STREAM_DRAW );
-	for ( int i=0; i<16; i++ ) glDisableVertexAttribArray( i );
-	glEnableVertexAttribArray( 0 );
-	glVertexAttribPointer( 0, 2, GL_FLOAT, GL_FALSE, 16, (void *)0 );
-	glEnableVertexAttribArray( 1 );
-	glVertexAttribPointer( 1, 2, GL_FLOAT, GL_FALSE, 16, (void *)8 );
+	// the 2D vertex array is used by nothing else: its layout is set once (fpsfix.md)
+	static GLuint s_LayoutVAO = 0;
+	if ( s_LayoutVAO!=g_PtGL.VAO ) {
+		s_LayoutVAO = g_PtGL.VAO;
+		for ( int i=0; i<16; i++ ) glDisableVertexAttribArray( i );
+		glEnableVertexAttribArray( 0 );
+		glVertexAttribPointer( 0, 2, GL_FLOAT, GL_FALSE, 16, (void *)0 );
+		glEnableVertexAttribArray( 1 );
+		glVertexAttribPointer( 1, 2, GL_FLOAT, GL_FALSE, 16, (void *)8 );
+	}
 	glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
 
 	PtGfx_InvalidateDeviceState();
@@ -924,6 +946,153 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 //////////////////////////////////////////////////////////////////////////////
 PtStats g_PtStats;
 FILE *g_PtTrace = 0;
+
+#ifdef PT_WEB
+//////////////////////////////////////////////////////////////////////////////
+// Performance overlay (ptgfx_stats.h, fpsfix.md): texture / renderbuffer memory, kept
+// per GL object (bytes per mip level) from the GL calls ptgfx makes. "(glX)( ... )"
+// calls the real function past the counting macro.
+//////////////////////////////////////////////////////////////////////////////
+#include <unordered_map>
+#include <vector>
+// the GL state cache (ptgfx_stats.h): starts with everything unknown
+PtGLCache g_PtGLC;
+void PtGLCache_Reset()
+{
+	PtGLCache &c = g_PtGLC;
+	memset( c.Cap, -1, sizeof(c.Cap) );
+	c.DepthFunc = c.CullFace = c.FrontFace = c.BlendS = c.BlendD = PTGLC_UNKNOWN;
+	c.DepthMask = c.ColorMask = -1;
+	c.bScissor = c.bViewport = FALSE;
+	c.Prog = c.VAO = c.ArrayBuf = c.DrawFB = c.ReadFB = PTGLC_UNKNOWN;
+	c.Unit = -1;
+	for ( int i=0; i<32; i++ ) c.Tex[i] = PTGLC_UNKNOWN;
+}
+static struct PtGLCacheInit { PtGLCacheInit() { PtGLCache_Reset(); } } s_PtGLCacheInit;
+
+// filters / wraps last set on each texture (by GL id): MAG, MIN, WRAP_S, WRAP_T (-1 unknown)
+struct PtTexParams { GLint v[4]; };
+static std::vector<PtTexParams> s_TexParams;
+static int TexParamIndex( GLenum pname )
+{
+	switch ( pname ) {
+	case GL_TEXTURE_MAG_FILTER: return 0; case GL_TEXTURE_MIN_FILTER: return 1;
+	case GL_TEXTURE_WRAP_S: return 2; case GL_TEXTURE_WRAP_T: return 3;
+	}
+	return -1;
+}
+static void ForgetTexParams( GLuint tex )
+{
+	if ( tex<s_TexParams.size() ) for ( int i=0; i<4; i++ ) s_TexParams[tex].v[i] = -1;
+}
+void PtPerf_glTexParameteri( GLenum target, GLenum pname, GLint value )
+{
+	int k = TexParamIndex( pname );
+	GLuint tex = g_PtGLC.Unit>=0 ? g_PtGLC.Tex[g_PtGLC.Unit] : PTGLC_UNKNOWN;
+	if ( target==GL_TEXTURE_2D && k>=0 && tex!=PTGLC_UNKNOWN && tex!=0 && tex<(1u<<20) ) {
+		if ( tex>=s_TexParams.size() ) {
+			size_t n = s_TexParams.size();
+			s_TexParams.resize( tex+256 );
+			for ( size_t i=n; i<s_TexParams.size(); i++ ) for ( int j=0; j<4; j++ ) s_TexParams[i].v[j] = -1;
+		}
+		if ( s_TexParams[tex].v[k]==value ) { PTGLC_SKIP(); return; }
+		s_TexParams[tex].v[k] = value;
+	}
+	(glTexParameteri)( target, pname, value );
+}
+void PtPerf_glDeleteBuffers( GLsizei n, const GLuint *buf )
+{
+	for ( int i=0; i<n; i++ ) if ( g_PtGLC.ArrayBuf==buf[i] ) g_PtGLC.ArrayBuf = PTGLC_UNKNOWN;
+	(glDeleteBuffers)( n, buf );
+}
+void PtPerf_glDeleteVertexArrays( GLsizei n, const GLuint *vao )
+{
+	for ( int i=0; i<n; i++ ) if ( g_PtGLC.VAO==vao[i] ) g_PtGLC.VAO = PTGLC_UNKNOWN;
+	(glDeleteVertexArrays)( n, vao );
+}
+void PtPerf_glDeleteFramebuffers( GLsizei n, const GLuint *fb )
+{
+	for ( int i=0; i<n; i++ ) {
+		if ( g_PtGLC.DrawFB==fb[i] ) g_PtGLC.DrawFB = PTGLC_UNKNOWN;
+		if ( g_PtGLC.ReadFB==fb[i] ) g_PtGLC.ReadFB = PTGLC_UNKNOWN;
+	}
+	(glDeleteFramebuffers)( n, fb );
+}
+void PtPerf_glDeleteProgram( GLuint prog )
+{
+	if ( g_PtGLC.Prog==prog ) g_PtGLC.Prog = PTGLC_UNKNOWN;
+	(glDeleteProgram)( prog );
+}
+
+// texture / renderbuffer memory for the overlay
+static GLuint	s_PerfBoundRB = 0;
+static std::unordered_map<unsigned long long, double> s_PerfTexBytes;	// tex<<5 | level -> bytes
+static std::unordered_map<GLuint, double> s_PerfRBBytes;
+static double	s_PerfTexTotal = 0, s_PerfRBTotal = 0;
+static int		s_PerfTexCount = 0;
+
+static void PerfPublishMemory()
+{
+	g_PtPerf[PTP_TEXMB] = s_PerfTexTotal/1048576.0;
+	g_PtPerf[PTP_TEXCOUNT] = s_PerfTexCount;
+	g_PtPerf[PTP_RBMB] = s_PerfRBTotal/1048576.0;
+}
+void PtPerf_glTexImage2D( GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum format, GLenum type, const void *pixels )
+{
+	(glTexImage2D)( target, level, ifmt, w, h, border, format, type, pixels );
+	if ( pixels ) { g_PtPerf[PTP_TEXUP]++; g_PtPerf[PTP_TEXUPKB] += (double)w*h*4/1024.0; }
+	GLuint tex = g_PtGLC.Unit>=0 ? g_PtGLC.Tex[g_PtGLC.Unit] : 0;
+	if ( target!=GL_TEXTURE_2D || !tex || tex==PTGLC_UNKNOWN || level<0 || level>31 ) return;
+	unsigned long long key = ( (unsigned long long)tex<<5 ) | (unsigned)level;
+	double bytes = (double)w*h*4;			// RGBA8 / DEPTH24 / DEPTH24_STENCIL8: 4 bytes a pixel
+	auto it = s_PerfTexBytes.find( key );
+	if ( it!=s_PerfTexBytes.end() ) { s_PerfTexTotal -= it->second; it->second = bytes; }
+	else { s_PerfTexBytes[key] = bytes; if ( level==0 ) s_PerfTexCount++; }
+	s_PerfTexTotal += bytes;
+	PerfPublishMemory();
+}
+void PtPerf_glDeleteTextures( GLsizei n, const GLuint *tex )
+{
+	for ( int i=0; i<n; i++ ) {
+		for ( int level=0; level<32; level++ ) {
+			auto it = s_PerfTexBytes.find( ( (unsigned long long)tex[i]<<5 ) | (unsigned)level );
+			if ( it==s_PerfTexBytes.end() ) { if ( level>0 ) break; continue; }
+			s_PerfTexTotal -= it->second;
+			if ( level==0 ) s_PerfTexCount--;
+			s_PerfTexBytes.erase( it );
+		}
+		// GL unbinds a deleted texture; its id can come back for a new one
+		for ( int u=0; u<32; u++ ) if ( g_PtGLC.Tex[u]==tex[i] ) g_PtGLC.Tex[u] = 0;
+		ForgetTexParams( tex[i] );
+	}
+	(glDeleteTextures)( n, tex );
+	PerfPublishMemory();
+}
+void PtPerf_glBindRenderbuffer( GLenum target, GLuint rb )
+{
+	s_PerfBoundRB = rb;
+	(glBindRenderbuffer)( target, rb );
+}
+void PtPerf_glRenderbufferStorage( GLenum target, GLenum ifmt, GLsizei w, GLsizei h )
+{
+	(glRenderbufferStorage)( target, ifmt, w, h );
+	if ( !s_PerfBoundRB ) return;
+	double &b = s_PerfRBBytes[s_PerfBoundRB];
+	s_PerfRBTotal += (double)w*h*4 - b;
+	b = (double)w*h*4;
+	PerfPublishMemory();
+}
+void PtPerf_glDeleteRenderbuffers( GLsizei n, const GLuint *rb )
+{
+	for ( int i=0; i<n; i++ ) {
+		auto it = s_PerfRBBytes.find( rb[i] );
+		if ( it!=s_PerfRBBytes.end() ) { s_PerfRBTotal -= it->second; s_PerfRBBytes.erase( it ); }
+		if ( s_PerfBoundRB==rb[i] ) s_PerfBoundRB = 0;
+	}
+	(glDeleteRenderbuffers)( n, rb );
+	PerfPublishMemory();
+}
+#endif
 
 // Logs the render target colour at a few points after a draw (trace only).
 void PtGfx_TracePixels( const char *szWhat )
@@ -983,6 +1152,15 @@ void PtGfx_Present( const RECT *lpSrc )
 {
 	PtSurface *pBack = g_PtGL.pBack;
 	if ( !pBack || !g_PtGL.bContext ) return;
+	PTPERF_TIME( PTP_PRESENT );
+#ifdef PT_WEB
+	// fpsfix.md: this frame's DirectDraw counters and the sizes, for the overlay
+	PTPERF_ADD( PTP_BLITS, g_PtStats.Blits );
+	PTPERF_ADD( PTP_FILLS, g_PtStats.Fills );
+	PTPERF_ADD( PTP_RTSW, g_PtStats.RTSwitches );
+	PTPERF_SET( PTP_GAMEW, pBack->Width() );  PTPERF_SET( PTP_GAMEH, pBack->Height() );
+	PTPERF_SET( PTP_GPUW, pBack->PhysW() );   PTPERF_SET( PTP_GPUH, pBack->PhysH() );
+#endif
 
 	static int frame = 0;
 	frame++;
