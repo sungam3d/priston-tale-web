@@ -7,14 +7,19 @@
 // szConfigIniCommand[21] and [20] followed by "/0" (works from any IP). With it on,
 // the game asks the server for admin level 1 at login (SendAdminMode). Levels 2-4
 // stay behind the passwords in server.ini (*ADMIN_NAME / *ADMIN_COMMAND).
-// The setting is kept in this browser (localStorage); the game reads hotuk.ini when
-// it starts, so switching reloads the page. The line is added through
-// Module.ptFilePatches (settings.js, loaded before this file).
+// The setting is kept in this browser (localStorage). At start-up the line is added
+// through Module.ptFilePatches (settings.js, loaded before this file). Switching it while
+// the game runs needs no restart: Module.ptAdmin goes to the game with the other live
+// settings (Module.ptPushOptions, settings.js) and Winmain.cpp PtWeb_ApplyOptions turns the
+// GM mode on or off on the spot. The server has no "off": admin level 1 it gave you stays
+// until your next login.
 (function () {
 	if (!window.Module) return;
 	var KEY = 'pt-admin-mode';
 	var on = false;
 	try { on = localStorage.getItem(KEY) == '1'; } catch (e) {}
+	Module.ptAdmin = on;
+	if (Module.ptPushOptions) Module.ptPushOptions();
 
 	// ---- the hotuk.ini line (cp949 bytes, exactly as in fileread.cpp) ----
 	var CMD21 = [0xC6, 0xC4, 0xBE, 0xC6, 0xB6, 0xF5];
@@ -62,15 +67,23 @@
 	var btnAdmin = document.createElement('button');
 	btnAdmin.id = 'btnAdmin';
 	btnAdmin.type = 'button';
-	btnAdmin.textContent = on ? 'Admin mode: ON' : 'Admin mode: off';
-	btnAdmin.title = on ? 'Turn admin mode off (restarts the game)' : 'Turn on the game\'s admin mode for this browser (restarts the game)';
-	if (on) btnAdmin.className = 'pt-admin-on';
+	function showState() {
+		btnAdmin.textContent = on ? 'Admin mode: ON' : 'Admin mode: off';
+		btnAdmin.title = on ? 'Turn admin mode off' : 'Turn on the game\'s admin mode for this browser';
+		btnAdmin.className = on ? 'pt-admin-on' : '';
+		var st = document.getElementById('ptAdminState');
+		if (st) st.innerHTML = on
+			? 'Admin mode is <b>on</b> in this browser. Hotkeys and the game\'s own commands work straight away; server commands from your next login, or now if you turned it on while playing.'
+			: 'Admin mode is <b>off</b>. Click <b>Admin mode</b> under the game to turn it on (no restart). Turned off while playing, the server keeps your admin level until you next log in.';
+	}
+	showState();
 	btnAdmin.addEventListener('click', function () {
 		try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, '1'); }
 		catch (e) { Module.setStatus('Admin mode needs browser storage, which is blocked here'); return; }
-		btnAdmin.disabled = true;
-		btnAdmin.textContent = on ? 'Turning admin mode off...' : 'Turning admin mode on...';
-		location.reload();
+		on = !on;
+		Module.ptAdmin = on;
+		if (Module.ptPushOptions) Module.ptPushOptions();
+		showState();
 	});
 
 	var btnHelp = document.createElement('button');
@@ -100,8 +113,7 @@
 	panel.innerHTML =
 		'<div class="pt-help-box">' +
 		'<div class="pt-help-head"><div><h2>Commands</h2>' +
-		'<p>' + (on ? 'Admin mode is <b>on</b> in this browser.' : 'Admin mode is <b>off</b>. Click <b>Admin mode</b> under the game to turn it on; the game restarts.') +
-		' It applies from your next login. Type commands in the chat box and press <kbd>Enter</kbd>. ' +
+		'<p><span id="ptAdminState"></span> Type commands in the chat box and press <kbd>Enter</kbd>. ' +
 		'<i>Italic</i> words are what you fill in; [brackets] mean optional. Names with spaces go in quotes.</p></div>' +
 		'<button type="button" id="btnHelpClose">Close</button></div>' +
 
@@ -253,6 +265,7 @@
 		]) +
 		'</div>';
 	document.body.appendChild(panel);
+	showState();
 
 	function show(v) { panel.hidden = !v; if (v) document.getElementById('btnHelpClose').focus(); else btnHelp.focus(); }
 	btnHelp.addEventListener('click', function () { show(true); });

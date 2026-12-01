@@ -116,7 +116,7 @@ PtSurface::PtSurface()
 	m_dwLockFlags = 0;
 	m_bHasSrcKey = FALSE;
 	ZeroMemory( &m_SrcKey, sizeof(m_SrcKey) );
-	m_GLTex = 0; m_bDirty = TRUE; m_bGPUNewer = FALSE; m_FBO = 0; m_DepthRB = 0;
+	m_GLTex = 0; m_bDirty = TRUE; m_bGPUNewer = FALSE; m_ColorGen = 0; m_FBO = 0; m_DepthRB = 0;
 	m_PhysW = m_PhysH = 0;
 	m_hDC = 0; m_hDIB = 0; m_hOldBmp = 0; m_pDIBBits = 0;
 }
@@ -202,10 +202,38 @@ DWORD PtSurface::PixelRGBA( int x, int y ) const
 	return m_Format.ToRGBA( m_Format.Read( m_pPixels + y*m_Pitch + x*m_Format.BytesPerPixel() ) );
 }
 
+BOOL	g_PtColor16 = FALSE;
+DWORD	g_PtColorGen = 0;
+
+void PtGfx_SetColor16( BOOL bOn )
+{
+	bOn = bOn ? TRUE : FALSE;
+	if ( bOn==g_PtColor16 ) return;
+	g_PtColor16 = bOn;
+	g_PtColorGen++;						// every texture uploads again on its next use
+	PtGfx_InvalidateDeviceState();
+	PtGL_Log( "image quality: %s", bOn ? "Standard (16-bit colour)" : "Max (32-bit colour)" );
+}
+
+BOOL PtSurface::NeedsUpload() const
+{
+	// a render target (m_FBO) is never uploaded again for the image quality alone: its GPU copy
+	// is what was drawn into it, and the back buffer's is bigger than its CPU copy (widescreen.md)
+	return !m_bGPUNewer && ( m_bDirty || ( !m_FBO && m_ColorGen!=g_PtColorGen ) );
+}
+
+// 8-bit channel cut to n bits (dropping the low bits, as the game's own 16-bit loaders
+// did) and widened back to 8
+static inline DWORD Cut( DWORD c, int n )
+{
+	DWORD q = c >> (8-n), maxv = (1u<<n) - 1;
+	return ( q*255 + maxv/2 ) / maxv;
+}
+
 // Converts the CPU copy (and mip chain) to RGBA and uploads it.
 GLuint PtSurface::GetGLTexture()
 {
-	if ( m_GLTex && (!m_bDirty || m_bGPUNewer) ) return m_GLTex;
+	if ( m_GLTex && !NeedsUpload() ) return m_GLTex;
 	PTPERF_TIME( PTP_UPLOAD );
 	if ( !m_GLTex ) glGenTextures( 1, &m_GLTex );
 	glBindTexture( GL_TEXTURE_2D, m_GLTex );
@@ -223,6 +251,19 @@ GLuint PtSurface::GetGLTexture()
 			for ( int x=0; x<w; x++, src+=bpp ) {
 				DWORD raw = s->m_Format.Read( src );
 				dst[x] = s->IsKeyed( raw ) ? 0 : s->m_Format.ToRGBA( raw ) | ( s->m_bHasSrcKey && !s->m_Format.mask[3] ? 0xFF000000 : 0 );
+			}
+		}
+		// image quality Standard: the original 16-bit colour of a 32-bit surface - with an
+		// alpha channel A4R4G4B4, without R5G6B5 (the formats the game picked in 16-bit mode)
+		if ( g_PtColor16 && s->m_Format.bpp>16 ) {
+			BOOL bAlpha = s->m_Format.mask[3]!=0;
+			for ( int i=0; i<w*h; i++ ) {
+				DWORD p = rgba[i];
+				if ( !p ) continue;				// colour-keyed: stays transparent black
+				DWORD r = p & 0xFF, g = (p>>8) & 0xFF, b = (p>>16) & 0xFF, a = p>>24;
+				if ( bAlpha ) { r = Cut( r, 4 ); g = Cut( g, 4 ); b = Cut( b, 4 ); a = Cut( a, 4 ); }
+				else { r = Cut( r, 5 ); g = Cut( g, 6 ); b = Cut( b, 5 ); }
+				rgba[i] = r | (g<<8) | (b<<16) | (a<<24);
 			}
 		}
 		// widescreen.md: with a scaled back buffer, 1:1 sprites are drawn with filtering
@@ -251,6 +292,7 @@ GLuint PtSurface::GetGLTexture()
 	}
 	glTexParameteri( GL_TEXTURE_2D, 0x813D /*GL_TEXTURE_MAX_LEVEL*/, level>0 ? level : 0 );
 	m_bDirty = FALSE;
+	m_ColorGen = g_PtColorGen;
 	return m_GLTex;
 }
 

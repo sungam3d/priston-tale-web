@@ -36,6 +36,11 @@ static void PtWeb_StartStep( const char *szDone )
 // calls into the game itself.
 static int s_WebViewCells = 0;
 static int s_WebSmooth = 1;			// fpsfix.md: draw every display refresh, blending between game ticks
+// Settings that used to need a restart (fpsfix.md "Settings without a restart"): image
+// quality (color16: 1 = Standard), shadows (1 = real-time), cameraInvert, admin (the game's
+// GM mode). -1 = not sent. Applied by PtWeb_ApplyOptions (further down, next to PlayD3D).
+static int s_WebColor16 = -1, s_WebShadows = -1, s_WebCamInv = -1, s_WebAdmin = -1;
+static void PtWeb_ApplyOptions();
 static void PtWeb_PollOptions()
 {
 	static int s_Version = -1;
@@ -50,6 +55,11 @@ static void PtWeb_PollOptions()
 	PtSound_SetMasterVolume( (float)music, (float)effects );
 	PtLang_Set( EM_ASM_INT({ var o = Module['ptOpts']; return o && o.lang ? (o.lang|0) : 0; }) );
 	s_WebSmooth = EM_ASM_INT({ var o = Module['ptOpts']; return o && o.smooth===false ? 0 : 1; });
+	s_WebColor16 = EM_ASM_INT({ var o = Module['ptOpts']; return o && typeof o.color16=='boolean' ? (o.color16 ? 1 : 0) : -1; });
+	s_WebShadows = EM_ASM_INT({ var o = Module['ptOpts']; return o && typeof o.shadows=='boolean' ? (o.shadows ? 1 : 0) : -1; });
+	s_WebCamInv = EM_ASM_INT({ var o = Module['ptOpts']; return o && typeof o.cameraInvert=='boolean' ? (o.cameraInvert ? 1 : 0) : -1; });
+	s_WebAdmin = EM_ASM_INT({ var o = Module['ptOpts']; return o && typeof o.admin=='boolean' ? (o.admin ? 1 : 0) : -1; });
+	PtWeb_ApplyOptions();
 }
 #endif
 #include "smwsock.h"
@@ -3176,6 +3186,26 @@ static void PtLerp_Restore()
 }
 struct PtLerpGuard { ~PtLerpGuard() { PtLerp_Restore(); } };	// every return out of PlayD3D
 BOOL g_PtExtraFrame = FALSE;		// drawing without a game tick since the last frame (smooth motion)
+
+// The settings that used to need a restart, applied while the game runs (PtWeb_PollOptions).
+static void PtWeb_ApplyOptions()
+{
+	if ( s_WebColor16>=0 ) PtGfx_SetColor16( s_WebColor16 );
+	if ( s_WebShadows>=0 ) PtGfx_ShadowAllow( s_WebShadows );
+	if ( s_WebCamInv>=0 ) CameraInvRot = s_WebCamInv;
+	// Admin mode = the game's GM mode (smConfig.DebugMode). At start-up it comes from the
+	// hidden hotuk.ini line (web\admin.js); here it changes on the spot. dwDebugBack is the
+	// game's tamper check (a DebugMode it did not set itself reports a hacker, DrawGameState),
+	// so it moves with it. Turning it on in game asks the server for admin level 1 now, as a
+	// login would; the server has no "off" (OnSever.cpp smTRANSCODE_ADMINMODE), so level 1
+	// there lasts until the next login.
+	if ( s_WebAdmin>=0 && s_WebAdmin!=( smConfig.DebugMode ? 1 : 0 ) ) {
+		smConfig.DebugMode = s_WebAdmin ? TRUE : 0;
+		dwDebugBack = smConfig.DebugMode ^ dwDebugXor;
+		if ( smConfig.DebugMode && GameMode==2 && smWsockServer ) SendAdminMode( TRUE );
+		printf( "[web] admin mode %s\n", smConfig.DebugMode ? "on" : "off" );
+	}
+}
 #endif
 
 void PlayD3D()

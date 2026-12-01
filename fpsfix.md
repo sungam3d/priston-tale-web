@@ -407,7 +407,40 @@ To update it after a build (run from `[project]\src`):
 3. Write the build hash to `fpsfix\version.txt`: blake2b, 6 bytes, of `game.wasm`, as
    `make_site.py` does.
 
-Builds so far: `db7dd1543e68` (overlay), `d78c8c3e6a16` (step 2: frames follow the display), `1bc587e16848` (step 3: GL state cache, vertex ring), `43e3b441d24d` (step 4: branch-safe sampling, `?oldshader`), `e262b5594d1e` (step 5: smooth motion), `c5df323f1c50` (black sky fix, below).
+Builds so far: `db7dd1543e68` (overlay), `d78c8c3e6a16` (step 2: frames follow the display), `1bc587e16848` (step 3: GL state cache, vertex ring), `43e3b441d24d` (step 4: branch-safe sampling, `?oldshader`), `e262b5594d1e` (step 5: smooth motion), `c5df323f1c50` (black sky fix, below), `5e281243d2b8` (settings without a restart, below).
+
+## Settings without a restart (build `5e281243d2b8`)
+
+Image quality, Shadows (Round / Real-time), Invert camera and Admin mode now change while the game
+runs. The restart prompt in Settings is gone, and the Admin mode button no longer reloads the page.
+They travel with the other live settings in `Module.ptOpts` (`color16`, `shadows`,
+`cameraInvert`, `admin`), and `Winmain.cpp PtWeb_ApplyOptions` applies them.
+
+- **Image quality:** Standard and Max now differ only in colour depth. `hotuk.ini` sets no texture
+  quality, so both always used full-size textures.
+  - The game always starts at 32-bit: `settings.js` always writes `"ColorBPP" "32"`.
+  - Standard's 16-bit colour is made when each texture is uploaded (`ptgfx_surface.cpp
+    GetGLTexture`). Each colour is cut to the format the game picked in 16-bit mode: R5G6B5, or
+    A4R4G4B4 for textures with alpha.
+  - Before, the render target was 32-bit in both modes, so the picture matches the old Standard.
+  - A switch bumps `g_PtColorGen`, and every texture is uploaded again on its next use.
+    `PtSurface::NeedsUpload` decides when; render targets are left out.
+  - Checked on the login screen: after switching to Standard, every uploaded pixel sat on a 16-bit
+    level; at Max, 8% did, by chance.
+- **Shadows:** `PtGfx_ShadowAllow`. The shadow programs and maps were always made at start-up.
+  Turning shadows on again forgets the map meshes, so the loaded maps upload them again.
+- **Invert camera:** sets `CameraInvRot`.
+- **Admin mode:** sets `smConfig.DebugMode`, and `dwDebugBack` with it.
+  - `dwDebugBack` is the game's tamper check: a `DebugMode` it did not set itself reports you as
+    a hacker in `DrawGameState`.
+  - Turned on in game, it asks the server for admin level 1 at once (`SendAdminMode`), as a login
+    would.
+  - The server has no "off" (`OnSever.cpp smTRANSCODE_ADMINMODE` ignores the value). After
+    turning it off, the game's own admin features stop at once, but server commands keep working
+    until the next login.
+  - At start-up admin mode still comes from the hidden `hotuk.ini` line (`admin.js`).
+- Not checked in the world (needs a login): real-time ↔ round shadows on a map, the camera
+  direction, admin hotkeys and server commands after switching.
 
 ## Fix: black sky at Standard image quality
 

@@ -486,6 +486,19 @@ static void DrawMeshes( float half, const double centre[3], const float *R, cons
 	}
 }
 
+void PtGfx_ShadowAllow( BOOL bOn )
+{
+	PtShadowState &S = g_PtShadow;
+	bOn = bOn ? TRUE : FALSE;
+	if ( bOn==S.bAllowed ) return;
+	S.bAllowed = bOn;
+	// while off the map meshes were not kept up to date (PtGfx_ShadowHasMesh): forget them,
+	// so the loaded maps upload theirs again on the next frame
+	if ( bOn )
+		for ( int i=0; i<PTSHADOW_MESH_SLOTS; i++ ) { S.Mesh[i].Key = (const void *)1; S.Mesh[i].KeyN = -1; }
+	PtGL_Log( "shadows: %s (page setting)", bOn ? "real-time" : "round" );
+}
+
 BOOL PtGfx_ShadowHasMesh( int slot, const void *key, int keyN )
 {
 	PtShadowState &S = g_PtShadow;

@@ -29,6 +29,12 @@ struct PtFormat {
 // created without a pixel format (the game assumes 16-bit 565 by default).
 extern PtFormat	g_PtDisplayFormat;
 
+// Image quality "Standard" (PtGfx_SetColor16): the game's pixels stay 32-bit and each
+// texture is cut down to the original 16-bit colour (R5G6B5, or A4R4G4B4 with alpha) when
+// it is uploaded. Changing it bumps g_PtColorGen, so every texture is uploaded again.
+extern BOOL		g_PtColor16;
+extern DWORD	g_PtColorGen;
+
 class PtSurface;
 class PtDevice;
 class PtDirectDraw;
@@ -72,6 +78,8 @@ public:
 	GLuint			m_GLTex;
 	BOOL			m_bDirty;				// CPU copy changed: re-upload before use
 	BOOL			m_bGPUNewer;			// rendered into on the GPU: CPU copy is stale
+	DWORD			m_ColorGen;				// g_PtColorGen of the last upload (Standard/Max image quality)
+	BOOL			NeedsUpload() const;	// CPU copy changed, or the image quality since the last upload
 	GLuint			m_FBO;					// when used as a render target
 	GLuint			m_DepthRB;
 	// Render scale (widescreen.md): the size of the GPU-side colour/depth storage. Equal to

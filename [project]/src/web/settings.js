@@ -10,10 +10,13 @@
 // the game's built-in text). Shadow strength
 // is Module.ptShadowDark and shadow quality Module.ptShadowQuality (the shadow map's
 // size, 1024..8192), both read every frame by ptgfx_shadow.cpp.
-// Restart settings are read when the game starts: the game size (hotuk.ini *SCREENSIZE)
-// and GPU size (Module.ptRenderSize) from Resolution + UI size (widescreen.md), Module.ptShadows, and the image
-// quality lines in ptReg.rgx ("ColorBPP" 32 = 32-bit colour, "Graphic" 0 = full
-// size textures; smReg.cpp / fileread.cpp).
+// Image quality (color16), shadows, camera invert and admin mode (admin, from admin.js)
+// go through Module.ptOpts too, applied by Winmain.cpp PtWeb_ApplyOptions - no setting
+// needs a restart (fpsfix.md "Settings without a restart"). Read once at start-up as well:
+// the game size (hotuk.ini *SCREENSIZE) and GPU size (Module.ptRenderSize) from Resolution +
+// UI size (widescreen.md; these then change live through Module.ptDisplayReq),
+// Module.ptShadows, and ptReg.rgx ("ColorBPP" 32 and "Graphic" 0: the game always runs at
+// 32-bit colour with full-size textures; Standard's 16-bit colour is made on the GPU).
 //
 // Module.ptFilePatches: functions that change game files after the start-up pack
 // is unpacked and before the game reads them (also used by admin.js).
@@ -91,10 +94,14 @@
 	function pushLive() {
 		Module.ptOpts = { v: ++version, music: vol(s.music, s.musicOn), effects: vol(s.effects, s.effectsOn),
 			view: s.view==VIEW_GAME ? 0 : s.view, weather: s.wxOwn ? 1 + (s.wxKind|0) : 0, lang: s.lang|0,
-			smooth: s.smooth !== false };		// fpsfix.md: draw between game ticks (default on)
+			smooth: s.smooth !== false,			// fpsfix.md: draw between game ticks (default on)
+			// these used to need a restart (fpsfix.md "Settings without a restart")
+			color16: s.quality == 'standard', shadows: !!s.shadows, cameraInvert: !!s.cameraInvert };
+		if (typeof Module.ptAdmin == 'boolean') Module.ptOpts.admin = Module.ptAdmin;	// admin.js
 		Module.ptShadowDark = s.shadowDark;
 		Module.ptShadowQuality = s.shadowQuality;
 	}
+	Module.ptPushOptions = pushLive;		// admin.js sends admin mode the same way
 	Module.ptShadows = !!s.shadows;
 	pushLive();
 	// Resolution / UI size changed while the game runs: the game polls this once per frame
@@ -123,11 +130,13 @@
 		FS.writeFile(path, b);
 	}
 	Module.ptFilePatches.push(function () {
-		// image quality and camera invert in ptReg.rgx (the game may have saved its own
-		// copy: rewrite our lines each start so this browser's choice always wins)
+		// colour depth and camera invert in ptReg.rgx (the game may have saved its own
+		// copy: rewrite our lines each start so this browser's choice always wins). The
+		// game always runs at 32-bit colour with full-size textures; Standard's 16-bit
+		// colour is made on the GPU (Module.ptOpts.color16), so it can change any time.
 		var path = '/game/ptReg.rgx';
 		var lines = readText(path).split(/\r?\n/).filter(function (l) { return l && !/^"(ColorBPP|Graphic|CameraInvert)"/i.test(l); });
-		if (s.quality == 'max') lines.push('"ColorBPP" "32"', '"Graphic" "0"');
+		lines.push('"ColorBPP" "32"', '"Graphic" "0"');
 		lines.push('"CameraInvert" "' + (s.cameraInvert ? 'true' : 'false') + '"');
 		writeText(path, lines.join('\r\n') + '\r\n');
 	});
@@ -239,7 +248,7 @@
 		'<h3>Graphics</h3>' +
 		'<div class="pt-row"><label>Image quality</label><div class="ctl"><span class="pt-seg" id="setQuality">' +
 			'<button type="button" data-v="standard">Standard</button><button type="button" data-v="max">Max</button></span></div></div>' +
-		'<p class="note">Max: 32-bit colour (no banding) and full-size textures. Standard: the original 16-bit colour.</p>' +
+		'<p class="note">Max: 32-bit colour (no banding). Standard: the original 16-bit colour. Changes straight away.</p>' +
 		'<div class="pt-row"><label>Shadows</label><div class="ctl"><span class="pt-seg" id="setShadows">' +
 			'<button type="button" data-v="0">Round</button><button type="button" data-v="1">Real-time</button></span></div></div>' +
 		'<div class="pt-row"><label for="setShadowDark">Shadow darkness</label><div class="ctl">' +
@@ -247,7 +256,8 @@
 		'<div class="pt-row"><label>Shadow quality</label><div class="ctl"><span class="pt-seg" id="setShadowQ">' +
 			'<button type="button" data-v="1024">Low</button><button type="button" data-v="2048">Medium</button>' +
 			'<button type="button" data-v="4096">High</button><button type="button" data-v="8192">Ultra</button></span></div></div>' +
-		'<p class="note">Sharper shadows need more graphics memory (Ultra about 256 MB). Changes straight away.</p>' +
+		'<p class="note">Round: the original blob under each character. Real-time: cast by the sun or moon. ' +
+			'Sharper shadows need more graphics memory (Ultra about 256 MB). All change straight away.</p>' +
 		'<div class="pt-row"><label for="setView">Draw distance</label><div class="ctl">' +
 			'<input type="range" id="setView" min="' + VIEW_MIN + '" max="' + VIEW_MAX + '" step="2"><span class="val" id="setViewV"></span></div></div>' +
 		'<p class="note">Further is slower: the game draws everything on the CPU. Changes as you drag.</p>' +
@@ -257,7 +267,7 @@
 			'the game\'s 70 steps a second. Off: at most 70 frames a second, as the original. Changes straight away.</p>' +
 		'<div class="pt-row"><label>Invert camera</label><div class="ctl"><span class="pt-seg" id="setCameraInvert">' +
 			'<button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span></div></div>' +
-		'<p class="note">Reverses the left/right camera rotation (arrow keys and drag). Needs a restart.</p>' +
+		'<p class="note">Reverses the left/right camera rotation (arrow keys and drag). Changes straight away.</p>' +
 
 		'<h3>Weather</h3>' +
 		'<div class="pt-row"><label>Weather</label><div class="ctl"><span class="pt-seg" id="setWxMode">' +
@@ -271,9 +281,6 @@
 			'<input type="checkbox" id="setMusicOn" aria-label="Music on"><input type="range" id="setMusic" min="0" max="100" step="5"><span class="val" id="setMusicV"></span></div></div>' +
 		'<div class="pt-row"><label for="setEffects">Sound effects</label><div class="ctl">' +
 			'<input type="checkbox" id="setEffectsOn" aria-label="Sound effects on"><input type="range" id="setEffects" min="0" max="100" step="5"><span class="val" id="setEffectsV"></span></div></div>' +
-
-		'<div class="restart" id="setRestart" hidden><span>Restart the game to apply image quality / shadows / camera.</span>' +
-			'<button type="button" class="act primary" id="setRestartBtn">Restart now</button></div>' +
 		'</div>';
 	document.body.appendChild(panel);
 
@@ -296,7 +303,6 @@
 		});
 		return html;
 	}
-	var start = { quality: s.quality, shadows: s.shadows, resolution: s.resolution, uiLines: s.uiLines, cameraInvert: s.cameraInvert };
 	function viewText(v) {
 		if (v >= VIEW_MAX) return 'Unlimited';
 		if (v == VIEW_GAME) return 'Normal';
@@ -338,7 +344,6 @@
 		$('setEffectsOn').checked = s.effectsOn;
 		$('setEffects').value = s.effects; $('setEffects').disabled = !s.effectsOn;
 		$('setEffectsV').textContent = s.effectsOn ? s.effects + '%' : 'Off';
-		$('setRestart').hidden = s.quality == start.quality && s.shadows == start.shadows && s.cameraInvert == start.cameraInvert;
 	}
 	function change() { save(); pushLive(); render(); }
 	// the server's weather where you are now (weather.cpp writes Module.ptWeatherNow)
@@ -378,7 +383,6 @@
 	});
 	$('setMusicOn').addEventListener('change', function () { s.musicOn = this.checked; change(); });
 	$('setEffectsOn').addEventListener('change', function () { s.effectsOn = this.checked; change(); });
-	$('setRestartBtn').addEventListener('click', function () { this.disabled = true; location.reload(); });
 
 	function show(v) { panel.hidden = !v; if (v) { render(); $('setClose').focus(); } else btn.focus(); }
 	btn.addEventListener('click', function () { show(true); });

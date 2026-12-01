@@ -913,7 +913,7 @@ public:
 		// the game setting the same texture again no longer marks the state dirty (fpsfix.md)
 		if ( !m_bStateDirty )
 			for ( int s=0; s<PT_MAX_STAGES; s++ )
-				if ( m_pTex[s] && m_pTex[s]->m_bDirty && !m_pTex[s]->m_bGPUNewer ) { m_bStateDirty = TRUE; break; }
+				if ( m_pTex[s] && m_pTex[s]->NeedsUpload() ) { m_bStateDirty = TRUE; break; }
 		if ( m_bStateDirty ) ApplyState();
 
 		// shadows: keep caster triangles (characters while casting, the map while it

@@ -67,6 +67,12 @@ void PtGfx_ShadowSkipCapture( BOOL bSkip );
 // dir = the direction the light travels (y up: dir[1] < 0), strength 0..1 (times
 // the page's shadow darkness), soft = how blurred the edges are (1 = the sun's).
 void PtGfx_ShadowLight( const float dir[3], float strength, float soft );
+// The page's Shadows setting (Round / Real-time), any time: off draws the old round ones.
+void PtGfx_ShadowAllow( BOOL bOn );
+
+// The page's Image quality (ptgfx_surface.cpp), any time: TRUE = Standard, the original
+// 16-bit colour, made when textures are uploaded (the game itself always runs at 32-bit).
+void PtGfx_SetColor16( BOOL bOn );
 
 // Test view (browser page with ?shadowtest): the intro scene casts onto itself,
 // one frame late. cam = camera position in world units.
