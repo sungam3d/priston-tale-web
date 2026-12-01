@@ -92,10 +92,14 @@ static void SetSun()
 // The shadow centre moved in whole shadow-map pixels only, so the map's pixel
 // grid stays put on the ground and edges do not crawl while walking. Moving the
 // centre along x (z) moves its map position along the map's x (y) only.
+static void SnapCentreTo( double c[3], double texel );
 static void SnapCentre( double c[3] )
 {
+	SnapCentreTo( c, 2.0*PTSHADOW_HALF_SIZE / g_PtShadow.MapSize );
+}
+static void SnapCentreTo( double c[3], double texel )
+{
 	PtShadowState &S = g_PtShadow;
-	const double texel = 2.0*PTSHADOW_HALF_SIZE / S.MapSize;
 	double r = c[0]*S.SunR[0] + c[1]*S.SunR[1] + c[2]*S.SunR[2];
 	double u = c[0]*S.SunU[0] + c[1]*S.SunU[1] + c[2]*S.SunU[2];
 	c[0] += floor( r/texel + 0.5 )*texel - r;
@@ -135,6 +139,26 @@ static BOOL SetMapSize( int size )
 	return ok;
 }
 
+// widescreen.md: the far map's size follows the near one, kept to 2048..4096 (at Ultra the
+// near map alone is 256 MB; the far one only needs to be good enough for distant shadows)
+static void SetFarSize()
+{
+	PtShadowState &S = g_PtShadow;
+	if ( !S.FarDepthTex || !S.FarFBO ) return;
+	int size = S.MapSize<2048 ? 2048 : S.MapSize>4096 ? 4096 : S.MapSize;
+	if ( size>S.MaxMapSize ) size = S.MaxMapSize;
+	if ( size==S.FarSize ) return;
+	while ( glGetError()!=GL_NO_ERROR ) ;
+	glActiveTexture( GL_TEXTURE0 + PTSHADOW_FAR_TEX_UNIT );
+	glBindTexture( GL_TEXTURE_2D, S.FarDepthTex );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL );
+	glActiveTexture( GL_TEXTURE0 );
+	if ( glGetError()!=GL_NO_ERROR ) { PtGL_Log( "shadows: far map %dx%d failed, far shadows off", size, size ); S.FarSize = 0; return; }
+	S.FarSize = size;
+	PtGL_Log( "shadows: far map %dx%d", size, size );
+	PtGfx_InvalidateDeviceState();
+}
+
 // Shadow quality, read every frame (Module.ptShadowQuality: the map size, live).
 static void ReadQuality()
 {
@@ -146,7 +170,23 @@ static void ReadQuality()
 	int size = 1024;
 	while ( size<q && size<8192 ) size *= 2;
 	SetMapSize( size );
+	SetFarSize();
 #endif
+}
+
+// widescreen.md: half size of the far map's square = the draw distance (the page's
+// Module.ptOpts.view, in 64-unit map cells; 0 = the game's own 38), read every frame
+static float FarHalfSize()
+{
+	int cells = 0;
+#ifdef PT_WEB
+	cells = EM_ASM_INT({ var o = Module['ptOpts']; return o && o.view ? (o.view|0) : 0; });
+#endif
+	if ( cells<=0 ) cells = 38;
+	float h = cells*64.0f + 256.0f;
+	if ( h<1500.0f ) h = 1500.0f;
+	if ( h>8000.0f ) h = 8000.0f;
+	return h;
 }
 
 void PtGfx_ShadowLight( const float dir[3], float strength, float soft )
@@ -240,6 +280,34 @@ BOOL PtShadow_Init()
 	PtGfx_BindRenderTarget( g_PtGL.pRenderTarget );
 	if ( !ok ) { PtGL_Log( "shadows: shadow map framebuffer incomplete, shadows off" ); S.Prog = 0; return FALSE; }
 
+	// widescreen.md: the far map, the same kind of texture on its own unit. Optional: without
+	// it shadows simply end at the near map's edge, as before.
+	glGenTextures( 1, &S.FarDepthTex );
+	glGenFramebuffers( 1, &S.FarFBO );
+	S.FarSize = 0;
+	// set up as a comparison depth texture first, so the device shader's sampler on its unit
+	// is always valid, even if the far map can't be made (then it stays 1x1, unused)
+	glActiveTexture( GL_TEXTURE0 + PTSHADOW_FAR_TEX_UNIT );
+	glBindTexture( GL_TEXTURE_2D, S.FarDepthTex );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 1, 1, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL );
+	glActiveTexture( GL_TEXTURE0 );
+	SetFarSize();
+	if ( S.FarSize ) {
+		glBindFramebuffer( GL_FRAMEBUFFER, S.FarFBO );
+		glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, S.FarDepthTex, 0 );
+		glDrawBuffers( 1, &none );
+		glReadBuffer( GL_NONE );
+		if ( glCheckFramebufferStatus( GL_FRAMEBUFFER )==GL_FRAMEBUFFER_COMPLETE ) glClear( GL_DEPTH_BUFFER_BIT );
+		else { PtGL_Log( "shadows: far map framebuffer incomplete, far shadows off" ); S.FarSize = 0; }
+		PtGfx_BindRenderTarget( g_PtGL.pRenderTarget );
+	}
+
 	if ( !AllocList( S.Chars, 300000, 4096 ) || !AllocList( S.World[0], 600000, 8192 ) || !AllocList( S.World[1], 600000, 8192 ) ) {
 		S.Prog = 0;
 		return FALSE;
@@ -264,6 +332,14 @@ static void BeginFrame( const double cam[3], const double centre[3] )
 		S.World[S.WorldCur].Cam[i] = S.Chars.Cam[i] = cam[i];
 		S.Centre[i] = c[i];
 		S.Eye[i] = (float)(cam[i] - c[i]);
+	}
+	// widescreen.md: the far map - its own square (draw distance), depth and pixel grid
+	S.FarHalf = FarHalfSize();
+	S.FarDepth = PTSHADOW_DEPTH + S.FarHalf;
+	if ( S.FarSize ) {
+		double f[3] = { centre[0], centre[1], centre[2] };
+		SnapCentreTo( f, 2.0*S.FarHalf / S.FarSize );
+		for ( int i=0; i<3; i++ ) S.FarCentre[i] = f[i];
 	}
 	S.bFrame = TRUE;
 	S.bMapReady = FALSE;
@@ -340,12 +416,13 @@ void PtShadow_Capture( const BYTE *v, DWORD count, int stride, int uvOfs, GLuint
 	b->Count += count;
 }
 
-static void DrawList( const PtShadowList &L )
+// centre: the map being drawn's centre (S.Centre near, S.FarCentre far)
+static void DrawList( const PtShadowList &L, const double centre[3] )
 {
 	PtShadowState &S = g_PtShadow;
 	if ( !L.nVerts ) return;
 	// camera of these triangles relative to this frame's shadow centre
-	glUniform3f( S.u_Eye, (float)(L.Cam[0]-S.Centre[0]), (float)(L.Cam[1]-S.Centre[1]), (float)(L.Cam[2]-S.Centre[2]) );
+	glUniform3f( S.u_Eye, (float)(L.Cam[0]-centre[0]), (float)(L.Cam[1]-centre[1]), (float)(L.Cam[2]-centre[2]) );
 	glBufferData( GL_ARRAY_BUFFER, sizeof(float)*PTSHADOW_VERT_FLOATS*L.nVerts, L.pVerts, GL_STREAM_DRAW );
 	glVertexAttribPointer( 0, 4, GL_FLOAT, GL_FALSE, sizeof(float)*PTSHADOW_VERT_FLOATS, (void *)0 );
 	glVertexAttribPointer( 1, 2, GL_FLOAT, GL_FALSE, sizeof(float)*PTSHADOW_VERT_FLOATS, (void *)16 );
@@ -375,23 +452,24 @@ static void BindMeshTexture( LPDIRECT3DTEXTURE2 *ppTex, GLint uAlphaTest )
 	else glUniform1i( uAlphaTest, 0 );
 }
 
-// The loaded map meshes, tiles near the shadow centre only.
-static void DrawMeshes()
+// The loaded map meshes, tiles near the shadow centre only. half/centre/R/U/D: the map
+// being drawn (near: PTSHADOW_HALF_SIZE, S.Centre, S.LightR/U/D; far: widescreen.md)
+static void DrawMeshes( float half, const double centre[3], const float *R, const float *U, const float *D )
 {
 	PtShadowState &S = g_PtShadow;
 	// tiles reaching into the shadowed square (wider: tall things cast from further)
-	const float reach = PTSHADOW_HALF_SIZE*1.5f + 1000.0f;
+	const float reach = half*1.5f + 1000.0f;
 	BOOL bProg = FALSE;
 	for ( int m=0; m<PTSHADOW_MESH_SLOTS; m++ ) {
 		PtShadowMesh &M = S.Mesh[m];
 		if ( !M.VBO || !M.nBatches ) continue;
-		float ox = (float)(M.Origin[0]-S.Centre[0]), oy = (float)(M.Origin[1]-S.Centre[1]), oz = (float)(M.Origin[2]-S.Centre[2]);
+		float ox = (float)(M.Origin[0]-centre[0]), oy = (float)(M.Origin[1]-centre[1]), oz = (float)(M.Origin[2]-centre[2]);
 		float cx = -ox, cz = -oz;									// shadow centre in mesh coordinates
 		if ( !bProg ) {
 			glUseProgram( S.MeshProg );
-			glUniform3f( S.um_R, S.LightR[0], S.LightR[1], S.LightR[2] );
-			glUniform3f( S.um_U, S.LightU[0], S.LightU[1], S.LightU[2] );
-			glUniform3f( S.um_D, S.LightD[0], S.LightD[1], S.LightD[2] );
+			glUniform3f( S.um_R, R[0], R[1], R[2] );
+			glUniform3f( S.um_U, U[0], U[1], U[2] );
+			glUniform3f( S.um_D, D[0], D[1], D[2] );
 			bProg = TRUE;
 		}
 		glUniform3f( S.um_Offset, ox, oy, oz );
@@ -477,15 +555,40 @@ static void BuildMap()
 	glEnableVertexAttribArray( 1 );
 	// characters only cast, at their true depth: pushed back like the map, legs seen
 	// edge-on from the sun went units behind the ground and lost their shadow at the feet
-	DrawList( S.Chars );
+	DrawList( S.Chars, S.Centre );
 	// the map also receives its own shadow: push its depth back a little more where it
 	// slopes away from the sun, so surfaces do not shadow themselves in stripes
 	glEnable( GL_POLYGON_OFFSET_FILL );
 	glPolygonOffset( 1.5f, 4.0f );
-	DrawList( prev );
-	DrawMeshes();
-
+	DrawList( prev, S.Centre );
+	DrawMeshes( PTSHADOW_HALF_SIZE, S.Centre, S.LightR, S.LightU, S.LightD );
 	glDisable( GL_POLYGON_OFFSET_FILL );
+
+	// widescreen.md: the same casters into the far map (square = the draw distance)
+	if ( S.FarSize ) {
+		float R[3], U[3], D[3];
+		float d[3] = { S.LightDir[0], S.LightDir[1], S.LightDir[2] };
+		Normalize( d );
+		if ( d[1]>-0.2f ) { d[1] = -0.2f; Normalize( d ); }		// as SetSun
+		for ( int i=0; i<3; i++ ) { R[i] = S.SunR[i]/S.FarHalf; U[i] = S.SunU[i]/S.FarHalf; D[i] = d[i]/S.FarDepth; }
+		glBindFramebuffer( GL_FRAMEBUFFER, S.FarFBO );
+		glViewport( 0, 0, S.FarSize, S.FarSize );
+		glClear( GL_DEPTH_BUFFER_BIT );
+		glUseProgram( S.Prog );
+		glUniform3f( S.u_R, R[0], R[1], R[2] );
+		glUniform3f( S.u_U, U[0], U[1], U[2] );
+		glUniform3f( S.u_D, D[0], D[1], D[2] );
+		glBindVertexArray( S.VAO );
+		glBindBuffer( GL_ARRAY_BUFFER, S.VBO );
+		glEnableVertexAttribArray( 0 );
+		glEnableVertexAttribArray( 1 );
+		DrawList( S.Chars, S.FarCentre );
+		glEnable( GL_POLYGON_OFFSET_FILL );
+		glPolygonOffset( 1.5f, 4.0f );
+		DrawList( prev, S.FarCentre );
+		DrawMeshes( S.FarHalf, S.FarCentre, R, U, D );
+		glDisable( GL_POLYGON_OFFSET_FILL );
+	}
 	glColorMask( 1, 1, 1, 0 );
 	PtGfx_BindRenderTarget( g_PtGL.pRenderTarget );			// also restores the viewport
 	PtGfx_InvalidateDeviceState();						// the device re-binds its textures

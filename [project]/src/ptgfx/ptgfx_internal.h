@@ -74,6 +74,11 @@ public:
 	BOOL			m_bGPUNewer;			// rendered into on the GPU: CPU copy is stale
 	GLuint			m_FBO;					// when used as a render target
 	GLuint			m_DepthRB;
+	// Render scale (widescreen.md): the size of the GPU-side colour/depth storage. Equal to
+	// Width()/Height() for every surface except the screen's back buffer, whose GPU copy can
+	// be larger than the size the game thinks it has (Module.ptRenderSize on the web). All
+	// game coordinates stay in Width()/Height() units; only the GL side multiplies.
+	int				m_PhysW, m_PhysH;
 
 	// GetDC support
 	HDC				m_hDC;
@@ -83,6 +88,11 @@ public:
 
 	int		Width() const	{ return (int)m_Desc.dwWidth; }
 	int		Height() const	{ return (int)m_Desc.dwHeight; }
+	int		PhysW() const	{ return m_PhysW>0 ? m_PhysW : Width(); }
+	int		PhysH() const	{ return m_PhysH>0 ? m_PhysH : Height(); }
+	float	ScaleX() const	{ return (float)PhysW()/Width(); }
+	float	ScaleY() const	{ return (float)PhysH()/Height(); }
+	BOOL	IsScaled() const { return PhysW()!=Width() || PhysH()!=Height(); }
 	BOOL	IsTextureCap() const { return (m_Desc.ddsCaps.dwCaps & DDSCAPS_TEXTURE)!=0; }
 
 	BOOL	Create( DDSURFACEDESC2 *lpDesc, PtSurfaceKind kind );
@@ -128,11 +138,12 @@ struct PtGLState {
 	PtSurface	*pPrimary;
 	PtSurface	*pBack;				// game resolution render target
 	PtSurface	*pRenderTarget;		// current D3D render target
+	PtSurface	*pBound;			// surface whose FBO is bound right now (PtGfx_BindRenderTarget)
 	PtDevice	*pDevice;
 
 	// 2D program: textured screen-space quad (blits, text overlay)
 	GLuint		Prog2D;
-	GLint		u2D_Screen, u2D_Tex, u2D_Keyed, u2D_Opaque;
+	GLint		u2D_Screen, u2D_Tex, u2D_Keyed, u2D_Opaque, u2D_Sharp;
 	GLuint		VAO, VBO;
 
 	// text overlay for GetDC on the back buffer
@@ -142,6 +153,17 @@ struct PtGLState {
 	DWORD		*pOverlayBits;		// BGRA top-down, back buffer size
 	GLuint		OverlayTex;
 	int			OverlayW, OverlayH;
+
+	// Hi-res text layer (widescreen.md): when the back buffer is scaled up, text the game
+	// draws on the back buffer's DC is rasterized here at the GPU resolution (same layout,
+	// glyphs from a font scaled by HiSX/HiSY) instead of into the game-size overlay, so it
+	// stays sharp. Same pixel convention as the overlay (PT_OVERLAY_KEY = empty). Drawn
+	// after the overlay in ReleaseDC.
+	DWORD		*pHiText;
+	int			HiW, HiH;
+	float		HiSX, HiSY;
+	GLuint		HiTex;
+	RECT		HiDirty;			// changed since the last ReleaseDC (empty = nothing)
 };
 extern PtGLState g_PtGL;
 
@@ -157,7 +179,12 @@ void PtGfx_TracePixels( const char *szWhat );
 BOOL	PtGfx_InitGL( HWND hWnd );
 GLuint	PtGfx_CompileProgram( const char *szVS, const char *szFS, const char **attribs, int nAttribs );
 void	PtGfx_BindRenderTarget( PtSurface *pSurface );
-void	PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RECT &dst, BOOL bKeyed, BOOL bOpaque, BOOL bBlend = FALSE );
+// dst is in the bound target's game-size pixels; bPhysDst: in its GPU-size pixels instead
+void	PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RECT &dst, BOOL bKeyed, BOOL bOpaque, BOOL bBlend = FALSE, BOOL bPhysDst = FALSE );
+// glScissor in game-size pixels of the bound target (scaled to its GPU size)
+void	PtGfx_Scissor( int x, int y, int w, int h );
+// the GPU size of the screen's back buffer for a game size lw x lh (web: Module.ptRenderSize)
+void	PtGfx_GetRenderSize( int lw, int lh, int *pw, int *ph );
 void	PtText_Install();					// ptgfx_text.cpp: own text rasterizer in place of GDI text
 
 // Text overlay pixel (BGRA) meaning "nothing drawn here". Our text rasterizer
@@ -172,6 +199,7 @@ void	PtGfx_ScissorToViewport();			// clip to the game's current viewport
 //////////////////////////////////////////////////////////////////////////////
 #define PTSHADOW_MAP_SIZE	2048		// default; the page's shadow quality picks 1024..8192 (MapSize)
 #define PTSHADOW_TEX_UNIT	8			// texture unit of the shadow map (stages use 0-7)
+#define PTSHADOW_FAR_TEX_UNIT	9		// the far shadow map (widescreen.md: shadows out to the draw distance)
 
 #define PTSHADOW_VERT_FLOATS	6		// kept per caster vertex: x, y, z, rhw, u, v
 
@@ -221,6 +249,14 @@ struct PtShadowState {
 	GLuint	Prog, VAO, VBO, FBO, DepthTex;
 	int		MapSize, MaxMapSize;	// shadow map size now (browser: Module.ptShadowQuality) and the GPU's limit
 	GLint	u_Rot, u_Proj, u_Eye, u_R, u_U, u_D, u_AlphaTest;
+	// The far shadow map (widescreen.md): the same casters drawn into a second, coarser map
+	// whose square reaches the draw distance; the near map (sharp, +-1000) wins where it
+	// covers, the far one carries shadows on to the edge of what is drawn.
+	GLuint	FarDepthTex, FarFBO;
+	int		FarSize;				// 0 = no far map
+	float	FarHalf;				// half size of its square, world units (from the draw distance)
+	float	FarDepth;				// its depth range (+-), world units along the light
+	double	FarCentre[3];			// its centre, snapped to its own pixels
 	PtShadowList Chars;				// characters of this frame
 	PtShadowList World[2];			// the map: [WorldCur] being drawn now, the other from the frame before
 	int		WorldCur;
@@ -253,6 +289,19 @@ extern PtWeatherState g_PtWeather;
 	"	vec3 cam = vec3( (p.x/uSProj.z - 1.0)*cz/uSProj.x, (1.0 - p.y/uSProj.w)*cz/uSProj.y, cz );\n" \
 	"	vec3 w = uSRot*cam + uSEye;\n" \
 	"	return vec3( dot( w, uSLightR ), dot( w, uSLightU ), dot( w, uSLightD ) );\n" \
+	"}\n"
+
+// widescreen.md: "sharp bilinear" sampling for game pixel art drawn bigger than 1:1 (the
+// scaled back buffer). Each texel stays a crisp block when scaled by a non-whole factor,
+// with only a one-screen-pixel blend at block edges (the texture needs GL_LINEAR). Plain
+// nearest makes some blocks a pixel wider than others; plain bilinear blurs. dx/dy: the
+// screen derivatives of uv (taken outside any branch by the caller), for textureGrad.
+#define PTGL_SHARP_GLSL \
+	"vec2 ptSharpUV( vec2 uv, vec2 size, vec2 dx, vec2 dy ) {\n" \
+	"	vec2 p = uv*size;\n" \
+	"	vec2 b = floor( p + 0.5 );\n" \
+	"	vec2 fw = max( ( abs( dx ) + abs( dy ) )*size, vec2( 1.0e-5 ) );\n" \
+	"	return ( b + clamp( ( p - b )/fw, -0.5, 0.5 ) )/size;\n" \
 	"}\n"
 
 // GLSL header: desktop GL 3.3 now, "#version 300 es" for the browser build.

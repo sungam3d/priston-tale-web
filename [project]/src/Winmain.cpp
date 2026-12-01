@@ -3018,12 +3018,73 @@ int		PlayTimerMax = 0;
 int		MainLoopCount = 0;
 DWORD	dwLastRenderTime = 0;
 
+#ifdef PT_WEB
+// widescreen.md - Resolution / UI size changed in the Settings panel while the game runs.
+// The page sets Module.ptDisplayReq = { v: version, gw, gh: game size, pw, ph: GPU size };
+// polled once per frame (between frames: nothing is half drawn). A GPU-size-only change is
+// just ptgfx. A game-size change also redoes everything the game works out from its size
+// at start-up: WinSizeX/Y and smConfig, the window (and so SDL's mouse mapping), the
+// back buffer and D3D viewport, the projection and MidX/MidY/viewdistZ, the login screen's
+// layout and the screen-centred dialogs. Everything else reads WinSizeX/Y every frame.
+void HoRelayoutForScreen();			// HoBaram\HoLinkHeader.cpp
+void sinRelayoutForScreen();		// sinbaram\sinInterFace.cpp
+void PtPlat_SetGameWindowSize( int w, int h );		// ptplatform\ptplatform.cpp
+static void PtWeb_PollDisplay()
+{
+	static int s_Version = 0;
+	int v = EM_ASM_INT({ var d = Module['ptDisplayReq']; return d ? (d.v|0) : 0; });
+	if ( !v || v==s_Version ) return;
+	if ( !lpDDSBack || !lpD3DDevice ) return;		// not drawing yet: try again next frame
+	s_Version = v;
+	int gw = EM_ASM_INT({ return Module['ptDisplayReq'].gw|0; });
+	int gh = EM_ASM_INT({ return Module['ptDisplayReq'].gh|0; });
+	int pw = EM_ASM_INT({ return Module['ptDisplayReq'].pw|0; });
+	int ph = EM_ASM_INT({ return Module['ptDisplayReq'].ph|0; });
+	if ( gw<800 || gh<600 || gw>4096 || gh>4096 ) return;		// the HUD needs 800x600
+
+	if ( gw!=WinSizeX || gh!=WinSizeY ) {
+		// the 1024x1024 filter-effect target can't hold a bigger screen (FilterEffect.cpp)
+		if ( ( gw>1024 || gh>1024 ) && IsCreateNewRenderTarget() ) ReleaseNewRenderTarget();
+		WinSizeX = gw; WinSizeY = gh;
+		smConfig.ScreenSize.x = gw; smConfig.ScreenSize.y = gh;
+		smScreenWidth = gw; smScreenHeight = gh;
+		D3DRect.x2 = gw; D3DRect.y2 = gh;
+		PtPlat_SetGameWindowSize( gw, gh );
+		if ( !PtGfx_ResizeBackBuffer( gw, gh, pw, ph ) ) printf( "[web] display: back buffer resize to %dx%d failed\n", gw, gh );
+		if ( lpD3DViewport ) {
+			D3DVIEWPORT2 vp;
+			ZeroMemory( &vp, sizeof(vp) );
+			vp.dwSize = sizeof(vp);
+			vp.dwWidth = gw; vp.dwHeight = gh;
+			vp.dvClipWidth = 2.0f;
+			vp.dvClipHeight = (D3DVALUE)( gh*2.0/gw );
+			vp.dvClipX = -1.0f;
+			vp.dvClipY = vp.dvClipHeight/2.0f;
+			vp.dvMinZ = 0.0f; vp.dvMaxZ = 1.0f;
+			lpD3DViewport->SetViewport2( &vp );
+			lpD3DDevice->SetCurrentViewport( lpD3DViewport );
+		}
+		SetDxProjection( (g_PI/4.4f), WinSizeX, WinSizeY, 20.f, 4000.f );
+		MidX = WinSizeX/2;
+		MidY = WinSizeY/2;
+		viewdistZ = WinSizeY*800/600;		// see InitD3D
+		HoRelayoutForScreen();
+		sinRelayoutForScreen();
+	}
+	else PtGfx_ResizeBackBuffer( gw, gh, pw, ph );
+	printf( "[web] display: game size %dx%d, drawn at %dx%d (live change)\n", gw, gh,
+		EM_ASM_INT({ var r = Module['ptRenderActual']; return r ? r.w|0 : 0; }),
+		EM_ASM_INT({ var r = Module['ptRenderActual']; return r ? r.h|0 : 0; }) );
+}
+#endif
+
 void PlayD3D()
 {
 	DWORD dwTime;
 
 #ifdef PT_WEB
 	PtWeb_PollOptions();			// page settings: sound volumes, draw distance
+	PtWeb_PollDisplay();			// page settings: resolution / UI size (widescreen.md)
 #endif
 	dwTime = GetCurrentTime();
 	if ( dwLastPlayTime ) {
@@ -5092,18 +5153,8 @@ char *szClanName;
 		else {
 			DrawEachPlayer( 0.92f , 0.1f , 0 );					//확대 캐릭터 그리기
 
-			// see playsub.cpp's minimap for why this needs the extra (WinSizeX-uiX)/2 term,
-			// not just a capped excess: right/bottom-docked windows stay near the corner of
-			// a 1280x1024-or-smaller "safe area" centered in the real window, at any size.
-			// dsCenterOffset_X: the same safe area's centering alone, for the left-docked
-			// HUD (skill bar, status orbs, ...: dsARRAY_CENTER, sinMain.cpp) - nudged toward
-			// the middle too, but not all the way to the right edge like dsARRAY_RIGHT
-			{
-			int uiX=(WinSizeX>1280?1280:WinSizeX), uiY=(WinSizeY>1024?1024:WinSizeY);
-			dsCenterOffset_X = (WinSizeX-uiX)/2;
-			dsDrawOffset_X = dsCenterOffset_X + (uiX-800);
-			dsDrawOffset_Y = (WinSizeY-uiY)/2 + (uiY-600);
-			}
+			dsDrawOffset_X = WinSizeX-800;
+			dsDrawOffset_Y = WinSizeY-600;
 			dsDrawOffsetArray = dsARRAY_RIGHT|dsARRAY_BOTTOM;
 			dsMenuCursorPos( &pCursorPos , 3 );				//메뉴커서 시물레이션
 			//파티 메뉴 그리기
@@ -5112,7 +5163,6 @@ char *szClanName;
 			dsDrawOffsetArray = dsARRAY_TOP;
 			dsDrawOffset_X = 0;
 			dsDrawOffset_Y = 0;
-			dsCenterOffset_X = 0;
 
 			DrawInterfaceParty( pHoPartyMsgBox.x , pHoPartyMsgBox.y );		//파티권유 메뉴
 		}
@@ -5148,22 +5198,16 @@ char *szClanName;
 	//텍스쳐 옵션을 기본값으로
 	RestoreInterfaceTexture();
 
-	// see the same formula above: sinDraw() is the whole "sin" HUD module (skill bar,
-	// inventory, status panels, ...) - whichever of its pieces opt into the right/bottom-
-	// docked offset get this value, so they stay near the corner at any window size;
-	// dsCenterOffset_X: just the centering part, for the left-docked pieces (dsARRAY_CENTER)
-	{
-	int uiX=(WinSizeX>1280?1280:WinSizeX), uiY=(WinSizeY>1024?1024:WinSizeY);
-	dsCenterOffset_X = (WinSizeX-uiX)/2;
-	dsDrawOffset_X = dsCenterOffset_X + (uiX-800);
-	dsDrawOffset_Y = (WinSizeY-uiY)/2 + (uiY-600);
-	}
+	dsDrawOffset_X = WinSizeX-800;
+	dsDrawOffset_Y = WinSizeY-600;
+	// widescreen.md: centred bottom HUD - the matching mouse shift is in dsMenuCursorPos
+	{ extern int dsHudShift_X; int dsHudCenterX(); dsHudShift_X = dsHudCenterX(); }
 
 	if ( DispInterface ) sinDraw();
 
 	dsDrawOffset_X = 0;
 	dsDrawOffset_Y = 0;
-	dsCenterOffset_X = 0;
+	{ extern int dsHudShift_X; dsHudShift_X = 0; }
 #endif
 
 	if ( BellatraEffectInitFlag )		//벨라트라 이펙트

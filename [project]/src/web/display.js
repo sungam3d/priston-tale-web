@@ -16,10 +16,12 @@
 // letterbox/pillarbox bars as its own black background around a smaller canvas. Keeping the
 // canvas itself always scaled uniformly (or stretched, axis-independent) like this, with no
 // letterboxing *inside* the canvas element, matters for more than looks: Emscripten's SDL2
-// maps mouse/touch positions from the canvas's own on-screen rect to its backing pixels with
-// a plain per-axis scale (rect -> canvas.width/height), and that only lands correctly when
-// the canvas's rect has no "dead" letterboxed margin of its own. ("object-fit: contain"
-// would look identical here but silently break clicks in the letterboxed area.)
+// maps mouse/touch positions from the canvas's own on-screen (CSS) rect to the SDL window's
+// size - the GAME size, which with widescreen.md's render scale is smaller than the canvas's
+// backing pixels (canvas.width/height = the GPU size) - with a plain per-axis scale, and that
+// only lands correctly when the canvas's rect has no "dead" letterboxed margin of its own.
+// ("object-fit: contain" would look identical here but silently break clicks in the
+// letterboxed area.)
 (function () {
 	if (!window.Module) return;
 	var canvas = document.getElementById('canvas');
@@ -30,15 +32,14 @@
 	var MODES = ['fit', 'fill', 'stretch', 'integer'];
 	var ds = {};
 	try { ds = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
-	// default "fill": the engine's own resolution stays the safe 1024x768 it has always used
-	// (see settings.js) - its HUD and floating name/HP labels were pixel-positioned for a 4:3
-	// screen and come apart at a wide one - so a wide monitor is better served by blowing that
-	// whole picture, UI included, up to cover the window (cropped top/bottom) than by rendering
-	// at the monitor's own wide shape: no black bars, and the UI reads bigger instead of tiny
-	// in a sea of black, at zero risk to the game itself. "Fit" (unscaled, letterboxed) is still
-	// one click away for anyone who would rather see the whole picture with bars than lose edges.
-	if (MODES.indexOf(ds.scaleMode) < 0) ds.scaleMode = 'fill';
+	// default "fit" (widescreen.md): the canvas now has the monitor's own shape (settings.js
+	// Resolution "Auto") with the HUD scaled up by the GPU, so fullscreen needs no bars and no
+	// cropping. "Fill" was the default while the game was stuck at 4:3; it crops the top and
+	// bottom of a differently shaped window, which cuts off the bottom HUD and the chat box.
+	// ds.v 2: one-time reset of a mode saved under the old 4:3 default.
 	function saveDs() { try { localStorage.setItem(KEY, JSON.stringify(ds)); } catch (e) {} }
+	if (ds.v !== 2) { ds.v = 2; ds.scaleMode = 'fit'; saveDs(); }
+	if (MODES.indexOf(ds.scaleMode) < 0) ds.scaleMode = 'fit';
 
 	// ---- the stage: a fixed-size box, letterbox bars are its own black background ----
 	stage.style.display = 'flex';

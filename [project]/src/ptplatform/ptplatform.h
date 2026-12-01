@@ -15,3 +15,6 @@ BOOL	PtPlat_IsSDL();								// attached and running on SDL
 void	PtPlat_PumpEvents();						// once per frame: (web: yield to the browser,) SDL events -> game WndProc
 void	PtPlat_PumpInput();							// SDL events -> game WndProc only
 struct SDL_Window *PtPlat_GetSDLWindow();			// NULL when not on SDL
+// widescreen.md: the game size changed while running - the game window and the SDL window
+// (the size SDL maps mouse positions to) follow it
+void	PtPlat_SetGameWindowSize( int w, int h );

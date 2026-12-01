@@ -10,7 +10,8 @@
 // the game's built-in text). Shadow strength
 // is Module.ptShadowDark and shadow quality Module.ptShadowQuality (the shadow map's
 // size, 1024..8192), both read every frame by ptgfx_shadow.cpp.
-// Restart settings are read when the game starts: Module.ptShadows, and the image
+// Restart settings are read when the game starts: the game size (hotuk.ini *SCREENSIZE)
+// and GPU size (Module.ptRenderSize) from Resolution + UI size (widescreen.md), Module.ptShadows, and the image
 // quality lines in ptReg.rgx ("ColorBPP" 32 = 32-bit colour, "Graphic" 0 = full
 // size textures; smReg.cpp / fileread.cpp).
 //
@@ -20,13 +21,65 @@
 	if (!window.Module) return;
 	var KEY = 'pt-settings';
 	var DEF = { quality: 'max', shadows: true, shadowDark: 0.6, shadowQuality: 4096, view: 38, music: 70, musicOn: true, effects: 80, effectsOn: true,
-		wxOwn: false, wxKind: 2, lang: 0 };
+		wxOwn: false, wxKind: 2, lang: 0, resolution: 'auto', uiLines: 768, cameraInvert: false };
 	// weather.h PTWX_* order
 	var WEATHER = ['Clear', 'Cloudy', 'Rain', 'Storm', 'Fog', 'Snow', 'Blizzard', 'Dust haze'];
 	// lang\pt_lang.h PT_LANG_* order, each in its own language
 	var LANGS = ['English', '한국어 (Korean)', '日本語 (Japanese)', '简体中文 (Chinese, simplified)', '繁體中文 (Chinese, traditional)',
 		'ไทย (Thai)', 'Tiếng Việt (Vietnamese)', 'Português (Brazil)', 'Español (Argentina)'];
 	var VIEW_MIN = 16, VIEW_GAME = 38, VIEW_MAX = 110;		// map cells (64 world units); 110 = unlimited
+	// Widescreen (see widescreen.md in the site root). Two separate sizes:
+	//  - Resolution = the size the GPU draws at (Module.ptRenderSize, read by ptgfx when the
+	//    back buffer is made). "Auto" = this monitor's own pixels (screen size x devicePixelRatio).
+	//  - UI size = the size the GAME runs at (hotuk.ini *SCREENSIZE): its layout, HUD and mouse
+	//    coordinates. uiLines is its height; its width follows the resolution's shape. The GPU
+	//    then scales the whole picture - 3D, HUD, text - up to the resolution, so the HUD keeps
+	//    the same share of the screen at any resolution instead of shrinking.
+	// uiLines 0 = "Native": game size = resolution (no scaling: the HUD is tiny at high res).
+	var UI_SIZES = [
+		{ v: 600, label: 'Largest' }, { v: 720, label: 'Large' }, { v: 768, label: 'Normal' },
+		{ v: 900, label: 'Small' }, { v: 1080, label: 'Smaller' }, { v: 0, label: 'Native' }
+	];
+	var GAME_MIN_W = 800, GAME_MIN_H = 600;		// the HUD is laid out on an 800x600 design
+	var AUTO_MAX_PIXELS = 3840 * 2160;			// "Auto" never asks the GPU for more than 4K
+	// Resolutions to pick from instead of Auto (any w/h works; these are the common ones).
+	var RES_LIST = [
+		{ w: 800, h: 600, note: 'legacy' }, { w: 1024, h: 768 },
+		{ w: 1280, h: 720 }, { w: 1366, h: 768 }, { w: 1600, h: 900 }, { w: 1920, h: 1080 }, { w: 2560, h: 1440 }, { w: 3840, h: 2160, note: '4K' },
+		{ w: 1280, h: 800 }, { w: 1440, h: 900 }, { w: 1680, h: 1050 }, { w: 1920, h: 1200 },
+		{ w: 2560, h: 1080 }, { w: 3440, h: 1440 }, { w: 3840, h: 1600 }
+	];
+	function aspectLabel(w, h) {
+		var r = w / h;
+		if (Math.abs(r - 4 / 3) < 0.02) return '4:3';
+		if (Math.abs(r - 16 / 10) < 0.02) return '16:10';
+		if (Math.abs(r - 16 / 9) < 0.02) return '16:9';
+		if (r > 2) return '21:9 ultrawide';
+		return r.toFixed(2) + ':1';
+	}
+	// "Auto": the monitor the page is on, in real pixels, so fullscreen is drawn 1:1
+	function pickAutoRes() {
+		var dpr = window.devicePixelRatio || 1;
+		var w = Math.round((screen.width || 1024) * dpr), h = Math.round((screen.height || 768) * dpr);
+		if (w * h > AUTO_MAX_PIXELS) { var k = Math.sqrt(AUTO_MAX_PIXELS / (w * h)); w = Math.round(w * k); h = Math.round(h * k); }
+		if (w < GAME_MIN_W || h < GAME_MIN_H) { w = Math.max(w, GAME_MIN_W); h = Math.max(h, GAME_MIN_H); }
+		return { w: w, h: h };
+	}
+	function resolveRes(value) {
+		var m = /^(\d+)x(\d+)$/.exec(value || '');
+		return m ? { w: +m[1], h: +m[2] } : pickAutoRes();
+	}
+	// the game size for a resolution and a UI size: uiLines tall (never below 800x600,
+	// never above the resolution itself), as wide as the resolution's shape; even sizes
+	function gameSize(res, uiLines) {
+		if (!uiLines || uiLines >= res.h) return { w: res.w, h: res.h };
+		var h = Math.max(GAME_MIN_H, uiLines);
+		var w = Math.round(res.w * h / res.h);
+		if (w < GAME_MIN_W) { w = GAME_MIN_W; h = Math.round(res.h * w / res.w); }
+		w += w & 1; h += h & 1;
+		if (w >= res.w || h >= res.h) return { w: res.w, h: res.h };
+		return { w: w, h: h };
+	}
 	var s = {};
 	try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
 	for (var k in DEF) if (!(k in s)) s[k] = DEF[k];
@@ -43,6 +96,16 @@
 	}
 	Module.ptShadows = !!s.shadows;
 	pushLive();
+	// Resolution / UI size changed while the game runs: the game polls this once per frame
+	// (Winmain.cpp PtWeb_PollDisplay) and resizes on the spot - no restart (widescreen.md).
+	// At start-up the same sizes come from the hotuk.ini patch below instead.
+	var displayV = 0;
+	function pushDisplay() {
+		var res = resolveRes(s.resolution == 'auto' ? null : s.resolution);
+		var game = gameSize(res, s.uiLines|0);
+		Module.ptRenderSize = (game.w != res.w || game.h != res.h) ? { w: res.w, h: res.h } : null;
+		Module.ptDisplayReq = { v: ++displayV, gw: game.w, gh: game.h, pw: res.w, ph: res.h };
+	}
 
 	// ---- game file patches (before the game reads them) ----
 	Module.ptFilePatches = Module.ptFilePatches || [];
@@ -59,10 +122,30 @@
 		FS.writeFile(path, b);
 	}
 	Module.ptFilePatches.push(function () {
-		// image quality in ptReg.rgx (the game may have saved it: rewrite our lines each start)
+		// image quality and camera invert in ptReg.rgx (the game may have saved its own
+		// copy: rewrite our lines each start so this browser's choice always wins)
 		var path = '/game/ptReg.rgx';
-		var lines = readText(path).split(/\r?\n/).filter(function (l) { return l && !/^"(ColorBPP|Graphic)"/i.test(l); });
+		var lines = readText(path).split(/\r?\n/).filter(function (l) { return l && !/^"(ColorBPP|Graphic|CameraInvert)"/i.test(l); });
 		if (s.quality == 'max') lines.push('"ColorBPP" "32"', '"Graphic" "0"');
+		lines.push('"CameraInvert" "' + (s.cameraInvert ? 'true' : 'false') + '"');
+		writeText(path, lines.join('\r\n') + '\r\n');
+	});
+	Module.ptFilePatches.push(function () {
+		// the game size (hotuk.ini *SCREENSIZE) and the GPU size (Module.ptRenderSize), read once
+		// at start-up; "Auto" is resolved fresh every start, so it follows the screen the game is
+		// on now. How the canvas is then shown (windowed/fullscreen, fit/fill/...): web\display.js.
+		var path = '/game/hotuk.ini';
+		var res = resolveRes(s.resolution == 'auto' ? null : s.resolution);
+		var game = gameSize(res, s.uiLines|0);
+		Module.ptRenderSize = (game.w != res.w || game.h != res.h) ? { w: res.w, h: res.h } : null;
+		Module.print('[web] game size ' + game.w + 'x' + game.h + (Module.ptRenderSize ? ', drawn at ' + res.w + 'x' + res.h : ' (not scaled)'));
+		var found = false;
+		var lines = readText(path).split(/\r?\n/).map(function (l) {
+			if (!/^\s*\*SCREENSIZE\b/i.test(l)) return l;
+			found = true;
+			return '*SCREENSIZE\t' + game.w + '\t' + game.h;
+		});
+		if (!found) lines.push('*SCREENSIZE\t' + game.w + '\t' + game.h);
 		writeText(path, lines.join('\r\n') + '\r\n');
 	});
 	// hotuk.ini and ptReg.rgx arrive in the start-up pack, which web\pre.js unpacks in
@@ -137,6 +220,21 @@
 		'<p class="note">Menus, messages, skills and quests change straight away. Names of monsters and items, NPC chat and server messages stay in English. ' +
 			'Text the game already put on screen changes when it is shown again.</p>' +
 
+		'<h3>Display</h3>' +
+		'<div class="pt-row"><label for="setResolution">Resolution</label><div class="ctl"><select id="setResolution">' +
+			buildResOptions() + '</select></div></div>' +
+		'<p class="note" id="setResolutionN"></p>' +
+		'<div class="pt-row"><label>UI size</label><div class="ctl"><span class="pt-seg" id="setUiLines">' +
+			UI_SIZES.map(function (u) { return '<button type="button" data-v="' + u.v + '">' + u.label + '</button>'; }).join('') + '</span></div></div>' +
+		'<p class="note" id="setUiLinesN"></p>' +
+		'<div class="pt-row"><label>Scaling</label><div class="ctl"><span class="pt-seg" id="setScaleMode">' +
+			'<button type="button" data-v="fit">Fit</button><button type="button" data-v="fill">Fill</button>' +
+			'<button type="button" data-v="stretch">Stretch</button><button type="button" data-v="integer">Integer</button></span></div></div>' +
+		'<p class="note">How the picture fits the browser window. Fit (the default) shows all of it, with black bars if the window is a different ' +
+			'shape from the resolution. Fill covers the window but cuts off edges - it can hide part of the HUD or chat. Stretch fills it exactly but can ' +
+			'distort it. Integer keeps whole-number sizes, with bigger bars. Changes straight away. The Fullscreen button under the game toggles ' +
+			'fullscreen (also F11 in some browsers).</p>' +
+
 		'<h3>Graphics</h3>' +
 		'<div class="pt-row"><label>Image quality</label><div class="ctl"><span class="pt-seg" id="setQuality">' +
 			'<button type="button" data-v="standard">Standard</button><button type="button" data-v="max">Max</button></span></div></div>' +
@@ -152,6 +250,9 @@
 		'<div class="pt-row"><label for="setView">Draw distance</label><div class="ctl">' +
 			'<input type="range" id="setView" min="' + VIEW_MIN + '" max="' + VIEW_MAX + '" step="2"><span class="val" id="setViewV"></span></div></div>' +
 		'<p class="note">Further is slower: the game draws everything on the CPU. Changes as you drag.</p>' +
+		'<div class="pt-row"><label>Invert camera</label><div class="ctl"><span class="pt-seg" id="setCameraInvert">' +
+			'<button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span></div></div>' +
+		'<p class="note">Reverses the left/right camera rotation (arrow keys and drag). Needs a restart.</p>' +
 
 		'<h3>Weather</h3>' +
 		'<div class="pt-row"><label>Weather</label><div class="ctl"><span class="pt-seg" id="setWxMode">' +
@@ -166,13 +267,31 @@
 		'<div class="pt-row"><label for="setEffects">Sound effects</label><div class="ctl">' +
 			'<input type="checkbox" id="setEffectsOn" aria-label="Sound effects on"><input type="range" id="setEffects" min="0" max="100" step="5"><span class="val" id="setEffectsV"></span></div></div>' +
 
-		'<div class="restart" id="setRestart" hidden><span>Restart the game to apply image quality / shadows.</span>' +
+		'<div class="restart" id="setRestart" hidden><span>Restart the game to apply image quality / shadows / camera.</span>' +
 			'<button type="button" class="act primary" id="setRestartBtn">Restart now</button></div>' +
 		'</div>';
 	document.body.appendChild(panel);
 
 	function $(id) { return document.getElementById(id); }
-	var start = { quality: s.quality, shadows: s.shadows };
+	function buildResOptions() {
+		var groups = {}, order = [];
+		RES_LIST.forEach(function (r) {
+			var g = aspectLabel(r.w, r.h);
+			if (!groups[g]) { groups[g] = []; order.push(g); }
+			groups[g].push(r);
+		});
+		var a = pickAutoRes();
+		var html = '<option value="auto">Auto (this screen: ' + a.w + '×' + a.h + ')</option>';
+		order.forEach(function (g) {
+			html += '<optgroup label="' + g + '">';
+			groups[g].forEach(function (r) {
+				html += '<option value="' + r.w + 'x' + r.h + '">' + r.w + '×' + r.h + (r.note ? ' (' + r.note + ')' : '') + '</option>';
+			});
+			html += '</optgroup>';
+		});
+		return html;
+	}
+	var start = { quality: s.quality, shadows: s.shadows, resolution: s.resolution, uiLines: s.uiLines, cameraInvert: s.cameraInvert };
 	function viewText(v) {
 		if (v >= VIEW_MAX) return 'Unlimited';
 		if (v == VIEW_GAME) return 'Normal';
@@ -183,6 +302,16 @@
 	}
 	function render() {
 		$('setLang').value = s.lang|0;
+		$('setResolution').value = s.resolution;
+		var res = resolveRes(s.resolution == 'auto' ? null : s.resolution);
+		var game = gameSize(res, s.uiLines|0);
+		$('setResolutionN').textContent = 'How sharp the picture is: the size the graphics card draws at (' + res.w + '×' + res.h + ', ' +
+			aspectLabel(res.w, res.h) + '). Auto matches your monitor, so fullscreen is pixel-perfect. Higher uses more graphics memory. Changes straight away.';
+		seg('setUiLines', s.uiLines|0);
+		$('setUiLinesN').textContent = 'How big the HUD, menus and text are. The game is laid out at ' + game.w + '×' + game.h +
+			((game.w != res.w || game.h != res.h) ? ' and scaled up ×' + (res.h / game.h).toFixed(2) + ' to the resolution, so the HUD stays the same size on any monitor.' :
+				' with no scaling, so on a big monitor the HUD is small.') + ' Changes straight away.';
+		seg('setScaleMode', window.ptDisplay ? window.ptDisplay.getScaleMode() : 'fit');
 		seg('setQuality', s.quality);
 		seg('setShadows', s.shadows ? 1 : 0);
 		$('setShadowDark').value = Math.round(s.shadowDark*100);
@@ -192,6 +321,7 @@
 		Array.prototype.forEach.call($('setShadowQ').querySelectorAll('button'), function (b) { b.disabled = !s.shadows; });
 		$('setView').value = s.view;
 		$('setViewV').textContent = viewText(s.view);
+		seg('setCameraInvert', s.cameraInvert ? 1 : 0);
 		seg('setWxMode', s.wxOwn ? 1 : 0);
 		$('setWeather').value = s.wxKind;
 		$('setWeather').disabled = !s.wxOwn;
@@ -202,7 +332,7 @@
 		$('setEffectsOn').checked = s.effectsOn;
 		$('setEffects').value = s.effects; $('setEffects').disabled = !s.effectsOn;
 		$('setEffectsV').textContent = s.effectsOn ? s.effects + '%' : 'Off';
-		$('setRestart').hidden = s.quality == start.quality && s.shadows == start.shadows;
+		$('setRestart').hidden = s.quality == start.quality && s.shadows == start.shadows && s.cameraInvert == start.cameraInvert;
 	}
 	function change() { save(); pushLive(); render(); }
 	// the server's weather where you are now (weather.cpp writes Module.ptWeatherNow)
@@ -227,11 +357,18 @@
 	}
 	slider('setShadowDark', function (v) { s.shadowDark = v/100; });
 	slider('setView', function (v) { s.view = v; });
+	$('setCameraInvert').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { s.cameraInvert = v == '1'; change(); } });
 	slider('setMusic', function (v) { s.music = v; });
 	slider('setEffects', function (v) { s.effects = v; });
 	$('setWxMode').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) { s.wxOwn = v == '1'; change(); } });
 	$('setWeather').addEventListener('change', function () { s.wxKind = +this.value; change(); });
 	$('setLang').addEventListener('change', function () { s.lang = +this.value; change(); });
+	$('setResolution').addEventListener('change', function () { s.resolution = this.value; change(); pushDisplay(); });
+	$('setUiLines').addEventListener('click', function (e) { var v = e.target.dataset && e.target.dataset.v; if (v != null) { s.uiLines = +v; change(); pushDisplay(); } });
+	$('setScaleMode').addEventListener('click', function (e) {
+		var v = e.target.dataset && e.target.dataset.v;
+		if (v && window.ptDisplay) { window.ptDisplay.setScaleMode(v); render(); }
+	});
 	$('setMusicOn').addEventListener('change', function () { s.musicOn = this.checked; change(); });
 	$('setEffectsOn').addEventListener('change', function () { s.effectsOn = this.checked; change(); });
 	$('setRestartBtn').addEventListener('click', function () { this.disabled = true; location.reload(); });

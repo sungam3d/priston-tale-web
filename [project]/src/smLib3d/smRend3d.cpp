@@ -1,4 +1,4 @@
-﻿
+
 #include "smd3d.h"
 #ifdef PT_GFX_GL
 #include "../ptgfx/ptgfx.h"			// real-time shadows: PtGfx_ShadowCamera
@@ -27,6 +27,15 @@
 
 #define SMMULT_PERSPECTIVE_HEIGHT	(int)( ((float)3.36) * fONE )
 */
+
+// widescreen.md: the left/right clip planes. The original is "abs(x) << SMSHIFT_PERSPECTIVE_WIDTH"
+// (|x/z| <= 0.5 at shift 1), which is exactly the edge of the screen at 4:3. DxProjectionWork's
+// projection is aspect-correct (a wider screen sees further to the sides), so at a wide game size
+// that fixed 4:3 clip cut the 3D off in a centred box with black bars at the sides.
+// g_smClipWidthMul (fONE = 1.0) widens the planes by (4/3)/aspect; it is exactly 1.0 at 4:3 and
+// narrower shapes, so those draw exactly as before. Set by SetDxProjection.
+int g_smClipWidthMul = fONE;
+#define SM_CLIPW(v)		( (int)( ( ( (long long)(v) ) << SMSHIFT_PERSPECTIVE_WIDTH ) * g_smClipWidthMul >> FLOATNS ) )
 
 #define smCLIP_DETAIL			(fONE*8)
 #define smCLIP_DETAIL_SHIFT		(FLOATNS+3)
@@ -184,6 +193,16 @@ void SetDxProjection( float radians, int SizeX, int SizeY, float near_z, float f
 
 	s_CenterX = SizeX >> 1;
 	s_CenterY = SizeY >> 1;
+
+	// widescreen.md: side clip planes follow the screen's shape (see SM_CLIPW)
+	{
+		float aspect = float(SizeX) / float(SizeY);
+		// rounded down with 2% to spare: a smaller value clips less, so the planes never land
+		// inside the screen edge (fONE is only 256 steps)
+		float k = aspect > 4.f/3.f ? 0.98f * (4.f/3.f) / aspect : 1.f;
+		g_smClipWidthMul = aspect > 4.f/3.f ? (int)( k * fONE ) : fONE;
+		if ( g_smClipWidthMul < 1 ) g_smClipWidthMul = 1;
+	}
 
 	//
 	float fWinSizeOffset_X = float(SizeX) / 800.f;
@@ -1214,7 +1233,7 @@ smRENDVERTEX *smRENDER3D::AddStageVertex ( smSTAGE_VERTEX *sv , smMATERIAL *lpMa
 		//if ( z<=SMFLOAT_DIST_TEXCLIP ) ClipStatus |= SMCLIP_TEXTURE;
 //		else {
 			// 45도 클립핑 , 좌우
-			ad = abs( x )<< SMSHIFT_PERSPECTIVE_WIDTH;
+			ad = SM_CLIPW( abs( x ) );
 
 			if ( x<0 ) {
 				if ( z<=ad ) ClipStatus |=SMCLIP_LEFT;
@@ -1448,7 +1467,7 @@ smRENDVERTEX *smRENDER3D::AddObjectVertex ( smVERTEX *sv, DWORD dwObjHead )
 		//if ( z>0 ) {
 
 			// 45도 클립핑 , 좌우
-			ad = abs( x )<< SMSHIFT_PERSPECTIVE_WIDTH;
+			ad = SM_CLIPW( abs( x ) );
 
 			if ( x<0 ) {
 				if ( z<=ad ) ClipStatus |=SMCLIP_LEFT;
@@ -1987,7 +2006,7 @@ smRENDVERTEX *smRENDER3D::AddRendVertex ( int x, int y, int z, short *pLight, in
 	//if ( z<SMFLOAT_DIST_TEXCLIP ) ClipStatus |= SMCLIP_TEXTURE;
 //	else {
 		// 45도 클립핑 , 좌우
-		ad = abs( x )<< SMSHIFT_PERSPECTIVE_WIDTH;
+		ad = SM_CLIPW( abs( x ) );
 		if ( x<0 ) {
 			if ( z<ad ) ClipStatus |=SMCLIP_LEFT;
 		}
@@ -2878,9 +2897,9 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipLeft( smRENDFACE *rendface , int a,
 	t2 = rendface->lpRendVertex[b];
 
 	x1 = t1->tx   ;
-	z1 = -(x1<<SMSHIFT_PERSPECTIVE_WIDTH) ;
+	z1 = -SM_CLIPW( x1 ) ;
 	x2 = t2->tx   ;
-	z2 = -(x2<<SMSHIFT_PERSPECTIVE_WIDTH) ;
+	z2 = -SM_CLIPW( x2 ) ;
 
 	s1 = abs( t1->tz - z1 );
 	s2 = abs( t2->tz - z2 );
@@ -2892,7 +2911,7 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipLeft( smRENDFACE *rendface , int a,
 	// 교점의 좌표 
 	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
 	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	z = (-x)<<SMSHIFT_PERSPECTIVE_WIDTH;
+	z = SM_CLIPW( -x );
 
 	// 교점의 색상값 
 	for( cnt=0;cnt<4;cnt++ ) {
@@ -2941,9 +2960,9 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipRight( smRENDFACE *rendface , int a
 	t2 = rendface->lpRendVertex[b];
 
 	x1 = t1->tx   ;
-	z1 = (x1<<SMSHIFT_PERSPECTIVE_WIDTH) ;
+	z1 = SM_CLIPW( x1 ) ;
 	x2 = t2->tx   ;
-	z2 = (x2<<SMSHIFT_PERSPECTIVE_WIDTH) ;
+	z2 = SM_CLIPW( x2 ) ;
 
 	s1 = abs( t1->tz - z1 );
 	s2 = abs( t2->tz - z2 );
@@ -2955,7 +2974,7 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipRight( smRENDFACE *rendface , int a
 	// 교점의 좌표 
 	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
 	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	z = x<<SMSHIFT_PERSPECTIVE_WIDTH ;
+	z = SM_CLIPW( x ) ;
 
 	// 교점의 색상값 
 	for( cnt=0;cnt<4;cnt++ ) {

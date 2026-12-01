@@ -62,6 +62,14 @@ BOOL PtPlat_WantSDL()
 BOOL PtPlat_IsSDL() { return s_pWindow!=NULL; }
 SDL_Window *PtPlat_GetSDLWindow() { return s_pWindow; }
 
+void PtPlat_SetGameWindowSize( int w, int h )
+{
+	if ( s_hWnd ) SetWindowPos( s_hWnd, NULL, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER );
+	// browser: also sets the canvas's backing size to w x h; ptgfx sets it to the GPU size
+	// right after (PtGfx_ResizeBackBuffer). The canvas's CSS size stays web\display.js's.
+	if ( s_pWindow ) SDL_SetWindowSize( s_pWindow, w, h );
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // Win32 side: keep raw input away from the game (SDL turns it into events)
 //////////////////////////////////////////////////////////////////////////////

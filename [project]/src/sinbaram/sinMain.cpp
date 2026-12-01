@@ -148,11 +148,9 @@ void sinDraw()
 		DrawSub();
 	lpD3DDevice->EndScene();
 
-	// dsARRAY_CENTER: nudge the fixed HUD dock toward the middle of a wide/tall window,
-	// without pushing it all the way to the true edge like dsARRAY_RIGHT would
-	dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;
+	dsDrawOffsetArray = dsARRAY_BOTTOM;
 
-	///////////캐릭터 스테이터스
+	///////////캐릭터 스테이터스 
 	lpD3DDevice->BeginScene();    
 		cCharStatus.Draw();
 	lpD3DDevice->EndScene();
@@ -166,9 +164,9 @@ void sinDraw()
 	lpD3DDevice->EndScene();
 
 
-	dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;
+	dsDrawOffsetArray = dsARRAY_BOTTOM;
 
-	///////////스킬
+	///////////스킬 
 	lpD3DDevice->BeginScene();
 		cSkill.Draw();			 
 	lpD3DDevice->EndScene();
@@ -179,8 +177,8 @@ void sinDraw()
 	lpD3DDevice->EndScene();
 	
 
-	dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;
-	///////////인벤토리
+	dsDrawOffsetArray = dsARRAY_BOTTOM;
+	///////////인벤토리 
 	lpD3DDevice->BeginScene();
 		cInvenTory.Draw();		
 	lpD3DDevice->EndScene(); 
@@ -203,7 +201,7 @@ void sinDraw()
 	cTrade.DrawTradeText();
 
 
-	dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;
+	dsDrawOffsetArray = dsARRAY_BOTTOM;	
 	///////////인터페이스
 	lpD3DDevice->BeginScene();
 		cInterFace.Draw();		
@@ -243,10 +241,10 @@ void sinDraw()
 	//DrawMenuFlame(); //함수 안에서 BeginScene 과 EndScene을 한다 
 	
 	
-	dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;
+	dsDrawOffsetArray = dsARRAY_BOTTOM;
 
-
-	//텍스트는 렌더링한후 찍어준다
+	
+	//텍스트는 렌더링한후 찍어준다 
 	sinDrawText();
 
 	dsDrawOffsetArray = dsARRAY_TOP;

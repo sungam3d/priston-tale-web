@@ -19,28 +19,40 @@ static const char *s_VS =
 	"in vec4 aSpecular;\n"
 	"in vec2 aTex0; in vec2 aTex1; in vec2 aTex2; in vec2 aTex3;\n"
 	"in vec2 aTex4; in vec2 aTex5; in vec2 aTex6; in vec2 aTex7;\n"
-	"uniform vec2 uScreen;\n"
+	"uniform vec2 uScreen;\n"				// the target's game size (pixels the vertices are in)
+	"uniform vec2 uHalfPix;\n"				// half a GPU pixel in game pixels: 0.5 unscaled (widescreen.md)
 	"uniform int uSRecv;\n"					// shadow receiver (ptgfx_shadow.cpp)
+	// the far shadow map (widescreen.md): its coordinates are the near map's scaled (x, y by
+	// uSFarK.x, depth by uSFarK.y) and moved (uSFarO: the two maps' centres differ)
+	"uniform vec2 uSFarK; uniform vec3 uSFarO;\n"
 	PTSHADOW_GLSL
-	"out vec4 vDiffuse; out vec4 vSpecular; out float vEyeW; out vec3 vShadow;\n"
+	"out vec4 vDiffuse; out vec4 vSpecular; out float vEyeW; out vec3 vShadow; out vec3 vShadow2; out float v2D;\n"
 	"out vec2 vTex0; out vec2 vTex1; out vec2 vTex2; out vec2 vTex3;\n"
 	"out vec2 vTex4; out vec2 vTex5; out vec2 vTex6; out vec2 vTex7;\n"
 	"void main() {\n"
-	"	vShadow = uSRecv!=0 ? ptSunPos( aPos )*0.5 + 0.5 : vec3( -1.0 );\n"
+	"	vec3 sp = uSRecv!=0 ? ptSunPos( aPos ) : vec3( -3.0 );\n"
+	"	vShadow = sp*0.5 + 0.5;\n"
+	"	vShadow2 = uSRecv!=0 ? vec3( sp.xy*uSFarK.x + uSFarO.xy, sp.z*uSFarK.y + uSFarO.z )*0.5 + 0.5 : vec3( -1.0 );\n"
 	"	float w = aPos.w > 0.0 ? 1.0/aPos.w : 1.0;\n"
-	// D3D pixel centres are at integer coordinates, OpenGL's at .5
-	"	float x = (aPos.x+0.5)/uScreen.x*2.0-1.0;\n"
-	"	float y = (aPos.y+0.5)/uScreen.y*2.0-1.0;\n"		// render targets are top-down
+	// D3D pixel centres are at integer coordinates, OpenGL's at .5 (of a GPU pixel)
+	"	float x = (aPos.x+uHalfPix.x)/uScreen.x*2.0-1.0;\n"
+	"	float y = (aPos.y+uHalfPix.y)/uScreen.y*2.0-1.0;\n"		// render targets are top-down
 	// D3D never clips pre-transformed vertices by depth; keep z inside OpenGL's range
 	"	float z = clamp( aPos.z, 0.0, 1.0 ) * 0.9999;\n"
 	"	gl_Position = vec4( x*w, y*w, (z*2.0-1.0)*w, w );\n"
+	// flat 2D (z 0, rhw 1: the HUD, menus, icons) - widescreen.md's sharp sampling
+	"	v2D = ( aPos.z==0.0 && aPos.w==1.0 ) ? 1.0 : 0.0;\n"
 	"	vDiffuse = aDiffuse.bgra; vSpecular = aSpecular.bgra; vEyeW = w;\n"
 	"	vTex0 = aTex0; vTex1 = aTex1; vTex2 = aTex2; vTex3 = aTex3;\n"
 	"	vTex4 = aTex4; vTex5 = aTex5; vTex6 = aTex6; vTex7 = aTex7;\n"
 	"}\n";
 
 static const char *s_FS =
-	"in vec4 vDiffuse; in vec4 vSpecular; in float vEyeW; in vec3 vShadow;\n"
+	"in vec4 vDiffuse; in vec4 vSpecular; in float vEyeW; in vec3 vShadow; in vec3 vShadow2; in float v2D;\n"
+	// widescreen.md: per stage 0 = plain sampling, 1 = sharp-bilinear (the game asked for
+	// point filtering), 2 = sharp-bilinear only for flat 2D drawn ~1:1 in game pixels
+	"uniform int uSharp[8]; uniform vec2 uScaleXY;\n"
+	"uniform highp sampler2DShadow uShadowMap2; uniform int uSFarOn;\n"		// the far shadow map (widescreen.md)
 	"uniform highp sampler2DShadow uShadowMap; uniform int uSRecv; uniform float uShadowDark; uniform float uShadowSoft; uniform int uShadowDbg;\n"
 	"in vec2 vTex0; in vec2 vTex1; in vec2 vTex2; in vec2 vTex3;\n"
 	"in vec2 vTex4; in vec2 vTex5; in vec2 vTex6; in vec2 vTex7;\n"
@@ -65,6 +77,19 @@ static const char *s_FS =
 	"	if ( s==4 ) return texture( uTex4, c ); if ( s==5 ) return texture( uTex5, c );\n"
 	"	if ( s==6 ) return texture( uTex6, c ); return texture( uTex7, c );\n"
 	"}\n"
+	"vec4 texG( int s, vec2 c, vec2 dx, vec2 dy ) {\n"
+	"	if ( s==0 ) return textureGrad( uTex0, c, dx, dy ); if ( s==1 ) return textureGrad( uTex1, c, dx, dy );\n"
+	"	if ( s==2 ) return textureGrad( uTex2, c, dx, dy ); if ( s==3 ) return textureGrad( uTex3, c, dx, dy );\n"
+	"	if ( s==4 ) return textureGrad( uTex4, c, dx, dy ); if ( s==5 ) return textureGrad( uTex5, c, dx, dy );\n"
+	"	if ( s==6 ) return textureGrad( uTex6, c, dx, dy ); return textureGrad( uTex7, c, dx, dy );\n"
+	"}\n"
+	"vec2 texSize( int s ) {\n"
+	"	if ( s==0 ) return vec2( textureSize( uTex0, 0 ) ); if ( s==1 ) return vec2( textureSize( uTex1, 0 ) );\n"
+	"	if ( s==2 ) return vec2( textureSize( uTex2, 0 ) ); if ( s==3 ) return vec2( textureSize( uTex3, 0 ) );\n"
+	"	if ( s==4 ) return vec2( textureSize( uTex4, 0 ) ); if ( s==5 ) return vec2( textureSize( uTex5, 0 ) );\n"
+	"	if ( s==6 ) return vec2( textureSize( uTex6, 0 ) ); return vec2( textureSize( uTex7, 0 ) );\n"
+	"}\n"
+	PTGL_SHARP_GLSL
 	// D3DTA_*: DIFFUSE 0, CURRENT 1, TEXTURE 2, TFACTOR 3, SPECULAR 4; COMPLEMENT 0x10, ALPHAREPLICATE 0x20
 	"vec4 arg( int a, vec4 cur, vec4 t ) {\n"
 	"	int sel = a - (a/8)*8;\n"
@@ -110,24 +135,60 @@ static const char *s_FS =
 	// light reaching this pixel: 1 lit .. 1-uShadowDark in a character's shadow;
 	// 3x3 filtered taps (each a 2x2 hardware comparison) for soft edges (spread
 	// wider for the moon: uShadowSoft), fading out towards the edge of the shadowed square
-	"float sunLight() {\n"
-	"	vec3 s = vShadow;\n"
-	"	if ( uShadowDark<=0.002 || s.x<=0.0 || s.x>=1.0 || s.y<=0.0 || s.y>=1.0 || s.z>=1.0 ) return 1.0;\n"
-	"	vec2 t = 1.5*uShadowSoft/vec2( textureSize( uShadowMap, 0 ) );\n"
+	// one map's light (1 lit .. 0 shadowed) and how far inside its square s is (fade 0 at
+	// the edge .. 1 inside); 1 and 0 outside it
+	"float mapLit( highp sampler2DShadow m, vec3 s, out float fade ) {\n"
+	"	fade = 0.0;\n"
+	"	if ( s.x<=0.0 || s.x>=1.0 || s.y<=0.0 || s.y>=1.0 || s.z>=1.0 ) return 1.0;\n"
+	"	vec2 t = 1.5*uShadowSoft/vec2( textureSize( m, 0 ) );\n"
 	"	float lit = 0.0;\n"
 	"	for ( int i=-1; i<=1; i++ ) for ( int j=-1; j<=1; j++ )\n"
-	"		lit += texture( uShadowMap, vec3( s.xy + vec2( float(i), float(j) )*t, s.z - shadowBias ) );\n"
+	"		lit += texture( m, vec3( s.xy + vec2( float(i), float(j) )*t, s.z - shadowBias ) );\n"
 	"	vec2 e = min( s.xy, 1.0 - s.xy );\n"
-	"	float fade = clamp( min( e.x, e.y )*12.0, 0.0, 1.0 );\n"
-	"	return 1.0 - ( 1.0 - lit/9.0 )*uShadowDark*fade;\n"
+	"	fade = clamp( min( e.x, e.y )*12.0, 0.0, 1.0 );\n"
+	"	return lit/9.0;\n"
+	"}\n"
+	// widescreen.md: the near map where it covers, blending into the far map (draw-distance
+	// square) towards its edge; the far map fades out only at the draw distance
+	"float sunLight() {\n"
+	"	if ( uShadowDark<=0.002 ) return 1.0;\n"
+	"	float fn, ff;\n"
+	"	float lit = mapLit( uShadowMap, vShadow, fn );\n"
+	"	float amount = fn;\n"
+	"	if ( uSFarOn!=0 && fn<1.0 ) {\n"
+	"		float lf = mapLit( uShadowMap2, vShadow2, ff );\n"
+	"		lit = mix( lf, lit, fn );\n"
+	"		amount = mix( ff, 1.0, fn );\n"
+	"	}\n"
+	"	return 1.0 - ( 1.0 - lit )*uShadowDark*amount;\n"
 	"}\n"
 	"void main() {\n"
+	// screen derivatives of every coordinate set, outside all branches (widescreen.md)
+	"	vec2 gx[8]; vec2 gy[8];\n"
+	"	gx[0] = dFdx( vTex0 ); gy[0] = dFdy( vTex0 ); gx[1] = dFdx( vTex1 ); gy[1] = dFdy( vTex1 );\n"
+	"	gx[2] = dFdx( vTex2 ); gy[2] = dFdy( vTex2 ); gx[3] = dFdx( vTex3 ); gy[3] = dFdy( vTex3 );\n"
+	"	gx[4] = dFdx( vTex4 ); gy[4] = dFdy( vTex4 ); gx[5] = dFdx( vTex5 ); gy[5] = dFdy( vTex5 );\n"
+	"	gx[6] = dFdx( vTex6 ); gy[6] = dFdy( vTex6 ); gx[7] = dFdx( vTex7 ); gy[7] = dFdy( vTex7 );\n"
 	"	vec4 cur = vDiffuse;\n"
 	"	for ( int i=0; i<8; i++ ) {\n"
 	"		if ( uCOp[i]<=1 ) break;\n"				// D3DTOP_DISABLE ends the cascade
 	"		vec4 t = vec4( 1.0 );\n"
 	"		if ( uHasTex[i]!=0 ) {\n"
-	"			t = tex( i, coord( uTCI[i] ) );\n"
+	"			int ci = uTCI[i];\n"
+	"			vec2 c = coord( ci );\n"
+	"			if ( uSharp[i]!=0 ) {\n"
+	"				vec2 dx = gx[ci], dy = gy[ci], sz = texSize( i );\n"
+	"				vec2 tpp = ( abs( dx ) + abs( dy ) )*sz*uScaleXY;\n"	// texels per game pixel
+	"				bool one = v2D>0.5 && all( lessThan( abs( tpp - 1.0 ), vec2( 0.2 ) ) );\n"
+	"				vec2 uv = ( uSharp[i]==1 || one ) ? ptSharpUV( c, sz, dx, dy ) : c;\n"
+	// flat 2D showing the texture's 0..1 range (a HUD/login image, often one tile of a bigger
+	// picture): keep filtering half a texel inside it, so the edge pixels never blend with the
+	// other side of the texture (wrap) - that drew thin lines between the tiles when scaled
+	"				if ( v2D>0.5 && all( greaterThanEqual( c, vec2( -0.001 ) ) ) && all( lessThanEqual( c, vec2( 1.001 ) ) ) )\n"
+	"					uv = clamp( uv, 0.5/sz, 1.0 - 0.5/sz );\n"
+	"				t = texG( i, uv, dx, dy );\n"
+	"			}\n"
+	"			else t = tex( i, c );\n"
 	"			if ( uColorKey!=0 && uKeyed[i]!=0 && t.a<0.5 ) discard;\n"
 	"		}\n"
 	"		vec3 rgb = op( uCOp[i], arg( uCA1[i], cur, t ), arg( uCA2[i], cur, t ), cur, t ).rgb;\n"
@@ -196,7 +257,7 @@ public:
 		for ( DWORD i=0; i<( lpRects ? count : 1 ); i++ ) {
 			RECT r = { 0, 0, rt->Width(), rt->Height() };
 			if ( lpRects ) { r.left = lpRects[i].x1; r.top = lpRects[i].y1; r.right = lpRects[i].x2; r.bottom = lpRects[i].y2; }
-			glScissor( r.left, r.top, r.right-r.left, r.bottom-r.top );		// render targets are top-down
+			PtGfx_Scissor( r.left, r.top, r.right-r.left, r.bottom-r.top );		// render targets are top-down (game-size pixels)
 			glClear( mask );
 		}
 		glDisable( GL_SCISSOR_TEST );
@@ -268,6 +329,8 @@ public:
 	GLint		u_TFactor, u_Specular, u_ColorKey, u_AlphaFunc, u_AlphaRef, u_FogMode, u_FogColor, u_FogRange;
 	GLint		u_SRecv, u_SRot, u_SProj, u_SEye, u_SLightR, u_SLightU, u_SLightD, u_ShadowDark, u_ShadowSoft;		// shadows
 	GLint		u_WxMode, u_WxTint, u_WxFog;		// weather
+	GLint		u_HalfPix, u_Sharp, u_ScaleXY;		// render scale (widescreen.md)
+	GLint		u_SFarK, u_SFarO, u_SFarOn;			// far shadow map (widescreen.md)
 
 	PtDevice()
 	{
@@ -344,6 +407,9 @@ public:
 		u_WxMode = glGetUniformLocation( m_Prog, "uWxMode" );
 		u_WxTint = glGetUniformLocation( m_Prog, "uWxTint" );
 		u_WxFog = glGetUniformLocation( m_Prog, "uWxFog" );
+		u_HalfPix = glGetUniformLocation( m_Prog, "uHalfPix" );
+		u_Sharp = glGetUniformLocation( m_Prog, "uSharp" );
+		u_ScaleXY = glGetUniformLocation( m_Prog, "uScaleXY" );
 
 		// shadows (ptgfx_shadow.cpp): the shadow map stays bound to its own texture unit
 		u_SRecv = glGetUniformLocation( m_Prog, "uSRecv" );
@@ -354,6 +420,11 @@ public:
 		u_SLightU = glGetUniformLocation( m_Prog, "uSLightU" );
 		u_SLightD = glGetUniformLocation( m_Prog, "uSLightD" );
 		glUniform1i( glGetUniformLocation( m_Prog, "uShadowMap" ), PTSHADOW_TEX_UNIT );
+		glUniform1i( glGetUniformLocation( m_Prog, "uShadowMap2" ), PTSHADOW_FAR_TEX_UNIT );
+		u_SFarK = glGetUniformLocation( m_Prog, "uSFarK" );
+		u_SFarO = glGetUniformLocation( m_Prog, "uSFarO" );
+		u_SFarOn = glGetUniformLocation( m_Prog, "uSFarOn" );
+		glUniform1i( u_SFarOn, 0 );
 		u_ShadowDark = glGetUniformLocation( m_Prog, "uShadowDark" );
 		glUniform1f( u_ShadowDark, 0.45f );
 		u_ShadowSoft = glGetUniformLocation( m_Prog, "uShadowSoft" );
@@ -362,11 +433,13 @@ public:
 		BOOL bShadowsOk = PtShadow_Init();
 		glUseProgram( m_Prog );
 		glUniform1i( glGetUniformLocation( m_Prog, "uShadowDbg" ), g_PtShadow.bTestAllowed==2 ? 1 : 0 );
-		if ( !bShadowsOk ) {
-			// no shadow map: the sampler still needs a depth texture with comparison on its unit
+		// no shadow map (or no far map): the samplers still need a depth texture with
+		// comparison on their units
+		for ( int unit=0; unit<2; unit++ ) {
+			if ( unit==0 ? bShadowsOk : g_PtShadow.FarDepthTex!=0 ) continue;
 			GLuint t;
 			glGenTextures( 1, &t );
-			glActiveTexture( GL_TEXTURE0 + PTSHADOW_TEX_UNIT );
+			glActiveTexture( GL_TEXTURE0 + ( unit==0 ? PTSHADOW_TEX_UNIT : PTSHADOW_FAR_TEX_UNIT ) );
 			glBindTexture( GL_TEXTURE_2D, t );
 			glTexImage2D( GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 1, 1, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL );
 			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
@@ -392,6 +465,18 @@ public:
 		glUniform3f( u_SLightD, S.LightD[0], S.LightD[1], S.LightD[2] );
 		glUniform1f( u_ShadowDark, S.Dark );
 		glUniform1f( u_ShadowSoft, S.Soft );
+		// widescreen.md: the far map's coordinates from the near map's (see the vertex shader)
+		glUniform1i( u_SFarOn, S.FarSize ? 1 : 0 );
+		if ( S.FarSize ) {
+			float kxy = 1000.0f/S.FarHalf, kz = 4000.0f/S.FarDepth;		// PTSHADOW_HALF_SIZE / _DEPTH (ptgfx_shadow.cpp)
+			double dc[3] = { S.Centre[0]-S.FarCentre[0], S.Centre[1]-S.FarCentre[1], S.Centre[2]-S.FarCentre[2] };
+			// far axes = near axes rescaled: R, U by 1/FarHalf (SunR/SunU), D by 1/FarDepth
+			float ox = (float)( ( dc[0]*S.SunR[0] + dc[1]*S.SunR[1] + dc[2]*S.SunR[2] )/S.FarHalf );
+			float oy = (float)( ( dc[0]*S.SunU[0] + dc[1]*S.SunU[1] + dc[2]*S.SunU[2] )/S.FarHalf );
+			float oz = (float)( ( dc[0]*S.LightD[0] + dc[1]*S.LightD[1] + dc[2]*S.LightD[2] )*4000.0f/S.FarDepth );
+			glUniform2f( u_SFarK, kxy, kz );
+			glUniform3f( u_SFarO, ox, oy, oz );
+		}
 	}
 
 	static GLenum BlendFactor( DWORD b, BOOL bSrc )
@@ -428,6 +513,10 @@ public:
 
 		glUseProgram( m_Prog );
 		glUniform2f( u_Screen, (float)rt->Width(), (float)rt->Height() );
+		// widescreen.md: vertices stay in game pixels; the target may be bigger on the GPU
+		BOOL bScaled = rt->IsScaled();
+		glUniform2f( u_HalfPix, 0.5f/rt->ScaleX(), 0.5f/rt->ScaleY() );
+		glUniform2f( u_ScaleXY, rt->ScaleX(), rt->ScaleY() );
 
 		// depth
 		if ( m_RS[D3DRENDERSTATE_ZENABLE] ) {
@@ -462,12 +551,12 @@ public:
 		// viewport clip
 		if ( m_pViewport && m_pViewport->m_VP.dwWidth ) {
 			glEnable( GL_SCISSOR_TEST );
-			glScissor( m_pViewport->m_VP.dwX, m_pViewport->m_VP.dwY, m_pViewport->m_VP.dwWidth, m_pViewport->m_VP.dwHeight );
+			PtGfx_Scissor( m_pViewport->m_VP.dwX, m_pViewport->m_VP.dwY, m_pViewport->m_VP.dwWidth, m_pViewport->m_VP.dwHeight );
 		}
 		else glDisable( GL_SCISSOR_TEST );
 
 		// texture stages
-		GLint cop[8], ca1[8], ca2[8], aop[8], aa1[8], aa2[8], tci[8], hasTex[8], keyed[8], texAlpha[8];
+		GLint cop[8], ca1[8], ca2[8], aop[8], aa1[8], aa2[8], tci[8], hasTex[8], keyed[8], texAlpha[8], sharp[8];
 		for ( int s=0; s<PT_MAX_STAGES; s++ ) {
 			cop[s] = m_TSS[s][D3DTSS_COLOROP];   ca1[s] = m_TSS[s][D3DTSS_COLORARG1]; ca2[s] = m_TSS[s][D3DTSS_COLORARG2];
 			aop[s] = m_TSS[s][D3DTSS_ALPHAOP];   aa1[s] = m_TSS[s][D3DTSS_ALPHAARG1]; aa2[s] = m_TSS[s][D3DTSS_ALPHAARG2];
@@ -476,10 +565,14 @@ public:
 			hasTex[s] = t!=0;
 			keyed[s] = t && t->m_bHasSrcKey;
 			texAlpha[s] = t && ( t->m_Format.mask[3] || t->m_bHasSrcKey );
+			sharp[s] = 0;
 			glActiveTexture( GL_TEXTURE0 + s );
 			if ( !t ) { glBindTexture( GL_TEXTURE_2D, 0 ); continue; }
 			glBindTexture( GL_TEXTURE_2D, t->GetGLTexture() );
 			BOOL bLinear = m_TSS[s][D3DTSS_MAGFILTER]==D3DTFG_LINEAR;
+			// widescreen.md: drawn bigger than the game size - point filtering becomes
+			// sharp-bilinear (needs GL_LINEAR), and 1:1 flat 2D with linear filtering too
+			if ( bScaled ) { sharp[s] = bLinear ? 2 : 1; bLinear = TRUE; }
 			BOOL bMinLinear = m_TSS[s][D3DTSS_MINFILTER]==D3DTFN_LINEAR;
 			BOOL bMips = t->m_pAttached && m_TSS[s][D3DTSS_MIPFILTER]!=D3DTFP_NONE;
 			GLenum minf = bMips ? ( bMinLinear ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_NEAREST ) : ( bMinLinear ? GL_LINEAR : GL_NEAREST );
@@ -492,6 +585,7 @@ public:
 		glUniform1iv( u_COp, 8, cop ); glUniform1iv( u_CA1, 8, ca1 ); glUniform1iv( u_CA2, 8, ca2 );
 		glUniform1iv( u_AOp, 8, aop ); glUniform1iv( u_AA1, 8, aa1 ); glUniform1iv( u_AA2, 8, aa2 );
 		glUniform1iv( u_TCI, 8, tci ); glUniform1iv( u_HasTex, 8, hasTex ); glUniform1iv( u_Keyed, 8, keyed ); glUniform1iv( u_TexAlpha, 8, texAlpha );
+		glUniform1iv( u_Sharp, 8, sharp );
 
 		DWORD tf = m_RS[D3DRENDERSTATE_TEXTUREFACTOR];
 		glUniform4f( u_TFactor, ((tf>>16)&0xFF)/255.0f, ((tf>>8)&0xFF)/255.0f, (tf&0xFF)/255.0f, (tf>>24)/255.0f );
@@ -785,7 +879,7 @@ void PtGfx_ScissorToViewport()
 	if ( d && d->m_pViewport && d->m_pViewport->m_VP.dwWidth ) {
 		const D3DVIEWPORT2 &vp = d->m_pViewport->m_VP;
 		glEnable( GL_SCISSOR_TEST );
-		glScissor( vp.dwX, vp.dwY, vp.dwWidth, vp.dwHeight );
+		PtGfx_Scissor( vp.dwX, vp.dwY, vp.dwWidth, vp.dwHeight );
 	}
 	else glDisable( GL_SCISSOR_TEST );
 }

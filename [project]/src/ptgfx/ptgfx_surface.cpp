@@ -3,7 +3,12 @@
 // See ptgfx.h for the overall design.
 
 #include <stdio.h>
+#include <math.h>
 #include "ptgfx_internal.h"
+#ifdef PT_WEB
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#endif
 
 PtGLState	g_PtGL;
 PtFormat	g_PtDisplayFormat;
@@ -112,6 +117,7 @@ PtSurface::PtSurface()
 	m_bHasSrcKey = FALSE;
 	ZeroMemory( &m_SrcKey, sizeof(m_SrcKey) );
 	m_GLTex = 0; m_bDirty = TRUE; m_bGPUNewer = FALSE; m_FBO = 0; m_DepthRB = 0;
+	m_PhysW = m_PhysH = 0;
 	m_hDC = 0; m_hDIB = 0; m_hOldBmp = 0; m_pDIBBits = 0;
 }
 
@@ -162,6 +168,28 @@ BOOL PtSurface::Create( DDSURFACEDESC2 *lpDesc, PtSurfaceKind kind )
 	if ( !m_pPixels ) return FALSE;
 
 	if ( kind==PTSURF_BACK ) {
+		// widescreen.md: the screen's back buffer (the first one, at the display size) may get a
+		// bigger GPU copy than the game size - everything drawn into it is scaled up by the GPU,
+		// so the game, its HUD layout and its mouse coordinates all stay at the game size
+		// (windowed - always the case on the web - never calls SetDisplayMode: compare with
+		// the window's client size too)
+		RECT rcWnd = { 0, 0, 0, 0 };
+		if ( g_PtGL.hWnd ) GetClientRect( g_PtGL.hWnd, &rcWnd );
+		if ( !g_PtGL.pBack && ( ( Width()==(int)g_PtDisplayW && Height()==(int)g_PtDisplayH ) ||
+								( Width()==rcWnd.right && Height()==rcWnd.bottom ) ) ) {
+			int pw, ph;
+			PtGfx_GetRenderSize( Width(), Height(), &pw, &ph );
+			if ( pw!=Width() || ph!=Height() ) {
+				m_PhysW = pw; m_PhysH = ph;
+				PtGL_Log( "render scale: game %dx%d, GPU %dx%d", Width(), Height(), pw, ph );
+			}
+#ifdef PT_WEB
+			// the page's canvas (default framebuffer) holds the GPU size too; the SDL window - and
+			// so the mouse coordinates SDL reports - stays at the game size (ptplatform.cpp)
+			emscripten_set_canvas_element_size( "#canvas", PhysW(), PhysH() );
+			EM_ASM( { var r = {}; r.gw = $0; r.gh = $1; r.w = $2; r.h = $3; Module['ptRenderActual'] = r; }, Width(), Height(), PhysW(), PhysH() );
+#endif
+		}
 		if ( !MakeRenderTarget() ) return FALSE;
 		if ( !g_PtGL.pBack ) g_PtGL.pBack = this;
 		if ( !g_PtGL.pRenderTarget ) g_PtGL.pRenderTarget = this;
@@ -196,6 +224,24 @@ GLuint PtSurface::GetGLTexture()
 				dst[x] = s->IsKeyed( raw ) ? 0 : s->m_Format.ToRGBA( raw ) | ( s->m_bHasSrcKey && !s->m_Format.mask[3] ? 0xFF000000 : 0 );
 			}
 		}
+		// widescreen.md: with a scaled back buffer, 1:1 sprites are drawn with filtering
+		// (sharp-bilinear), which reads a little of the neighbouring texel at a sprite's
+		// edges. Colour-keyed pixels are transparent black (0): give them the colour of an
+		// opaque neighbour (alpha stays 0) so cut-out edges don't get a dark fringe.
+		if ( s->m_bHasSrcKey && g_PtGL.pBack && g_PtGL.pBack->IsScaled() ) {
+			for ( int y=0; y<h; y++ )
+				for ( int x=0; x<w; x++ ) {
+					DWORD *p = rgba + y*w + x;
+					if ( *p ) continue;
+					static const int nb[8][2] = { {-1,0},{1,0},{0,-1},{0,1},{-1,-1},{1,-1},{-1,1},{1,1} };
+					for ( int k=0; k<8; k++ ) {
+						int nx = x+nb[k][0], ny = y+nb[k][1];
+						if ( nx<0 || ny<0 || nx>=w || ny>=h ) continue;
+						DWORD n = rgba[ny*w+nx];
+						if ( n>>24 ) { *p = n & 0x00FFFFFF; break; }
+					}
+				}
+		}
 		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
 		glTexImage2D( GL_TEXTURE_2D, level, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba );
 		free( rgba );
@@ -214,20 +260,20 @@ BOOL PtSurface::MakeRenderTarget()
 	if ( !m_GLTex ) {
 		glGenTextures( 1, &m_GLTex );
 		glBindTexture( GL_TEXTURE_2D, m_GLTex );
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, Width(), Height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, 0 );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, PhysW(), PhysH(), 0, GL_RGBA, GL_UNSIGNED_BYTE, 0 );
 		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
 		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
 		glTexParameteri( GL_TEXTURE_2D, 0x813D, 0 );
 	}
 	glGenRenderbuffers( 1, &m_DepthRB );
 	glBindRenderbuffer( GL_RENDERBUFFER, m_DepthRB );
-	glRenderbufferStorage( GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, Width(), Height() );
+	glRenderbufferStorage( GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, PhysW(), PhysH() );
 	glGenFramebuffers( 1, &m_FBO );
 	glBindFramebuffer( GL_FRAMEBUFFER, m_FBO );
 	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_GLTex, 0 );
 	glFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, m_DepthRB );
 	if ( glCheckFramebufferStatus( GL_FRAMEBUFFER )!=GL_FRAMEBUFFER_COMPLETE ) {
-		PtGL_Log( "render target %dx%d incomplete", Width(), Height() );
+		PtGL_Log( "render target %dx%d (GPU %dx%d) incomplete", Width(), Height(), PhysW(), PhysH() );
 		return FALSE;
 	}
 	glClearColor( 0, 0, 0, 1 );
@@ -243,15 +289,17 @@ void PtSurface::ReadBackFromGPU()
 {
 	if ( !m_FBO || !m_bGPUNewer ) return;
 	int w = Width(), h = Height();
-	DWORD *rgba = (DWORD *)malloc( w*h*4 );
+	int pw = PhysW(), ph = PhysH();			// widescreen.md: the GPU copy may be bigger
+	DWORD *rgba = (DWORD *)malloc( (size_t)pw*ph*4 );
 	if ( !rgba ) return;
 	glBindFramebuffer( GL_READ_FRAMEBUFFER, m_FBO );
 	glPixelStorei( GL_PACK_ALIGNMENT, 4 );
-	glReadPixels( 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba );
+	glReadPixels( 0, 0, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, rgba );
 	DWORD bpp = m_Format.BytesPerPixel();
 	for ( int y=0; y<h; y++ ) {
 		BYTE *dst = m_pPixels + y*m_Pitch;
-		for ( int x=0; x<w; x++, dst+=bpp ) m_Format.Write( dst, m_Format.FromRGBA( rgba[y*w+x] ) );
+		const DWORD *src = rgba + (size_t)( (y*2+1)*ph/(2*h) )*pw;		// nearest GPU row/column to each game pixel's centre
+		for ( int x=0; x<w; x++, dst+=bpp ) m_Format.Write( dst, m_Format.FromRGBA( src[ (x*2+1)*pw/(2*w) ] ) );
 	}
 	free( rgba );
 	m_bGPUNewer = FALSE;
@@ -414,7 +462,7 @@ STDMETHODIMP_(HRESULT) PtSurface::Blt( LPRECT lpDst, LPDIRECTDRAWSURFACE4 lpSrcS
 			DWORD rgba = m_Format.ToRGBA( fill );
 			ClampRect( dst, Width(), Height() );
 			glEnable( GL_SCISSOR_TEST );
-			glScissor( dst.left, dst.top, dst.right-dst.left, dst.bottom-dst.top );		// top-down render target
+			PtGfx_Scissor( dst.left, dst.top, dst.right-dst.left, dst.bottom-dst.top );		// top-down render target
 			glColorMask( 1, 1, 1, 1 );
 			glClearColor( (rgba&0xFF)/255.0f, ((rgba>>8)&0xFF)/255.0f, ((rgba>>16)&0xFF)/255.0f, 1.0f );
 			glClear( GL_COLOR_BUFFER_BIT );
@@ -496,6 +544,36 @@ static HBITMAP CreateDIB32( HDC *phDC, DWORD **ppBits, int w, int h, HGDIOBJ *ph
 
 static inline DWORD BGRAtoRGBA( DWORD c ) { return (c & 0xFF00FF00) | ((c>>16)&0xFF) | ((c&0xFF)<<16); }
 
+// Text overlay layer -> back buffer: converts the changed rectangle r of bits (stride
+// pixels per row; key colour = empty, alpha byte = our antialiased text), clears it for the
+// next GetDC, uploads it into tex and draws it blended. bPhys: bits/r are in the back
+// buffer's GPU-size pixels (the hi-res text layer, widescreen.md), else game-size pixels.
+static BOOL DrawOverlayLayer( DWORD *bits, int stride, GLuint tex, const RECT &r, BOOL bPhys, PtSurface *pTarget )
+{
+	int w = r.right-r.left, h = r.bottom-r.top;
+	if ( w<=0 || h<=0 ) return FALSE;
+	DWORD *rgba = (DWORD *)malloc( (size_t)w*h*4 );
+	if ( !rgba ) return FALSE;
+	for ( int y=0; y<h; y++ ) {
+		DWORD *row = bits + (size_t)(r.top+y)*stride + r.left;
+		for ( int x=0; x<w; x++ ) {
+			DWORD p = row[x], c = p & 0x00FFFFFF;
+			if ( p>>24 ) rgba[y*w+x] = BGRAtoRGBA( p );		// our antialiased text
+			else rgba[y*w+x] = ( c==PT_OVERLAY_KEY ) ? 0 : ( BGRAtoRGBA( c ) | 0xFF000000 );
+			row[x] = PT_OVERLAY_KEY;				// clear for the next GetDC
+		}
+	}
+	glBindTexture( GL_TEXTURE_2D, tex );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+	glTexSubImage2D( GL_TEXTURE_2D, 0, r.left, r.top, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba );
+	free( rgba );
+
+	PtGfx_BindRenderTarget( pTarget );
+	if ( bPhys ) PtGfx_Draw2DQuad( tex, pTarget->PhysW(), pTarget->PhysH(), r, r, FALSE, FALSE, TRUE, TRUE );
+	else PtGfx_Draw2DQuad( tex, g_PtGL.OverlayW, g_PtGL.OverlayH, r, r, FALSE, FALSE, TRUE );
+	return TRUE;
+}
+
 STDMETHODIMP_(HRESULT) PtSurface::GetDC( HDC FAR *lphDC )
 {
 	if ( !lphDC ) return DDERR_INVALIDPARAMS;
@@ -511,6 +589,22 @@ STDMETHODIMP_(HRESULT) PtSurface::GetDC( HDC FAR *lphDC )
 			if ( !g_PtGL.OverlayTex ) glGenTextures( 1, &g_PtGL.OverlayTex );
 			glBindTexture( GL_TEXTURE_2D, g_PtGL.OverlayTex );
 			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, Width(), Height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, 0 );
+		}
+		// widescreen.md: scaled back buffer - text goes to a GPU-size layer (ptgfx_text.cpp)
+		if ( IsScaled() && PhysW()>Width() ) {
+			if ( !g_PtGL.pHiText || g_PtGL.HiW!=PhysW() || g_PtGL.HiH!=PhysH() ) {
+				free( g_PtGL.pHiText );
+				g_PtGL.HiW = PhysW(); g_PtGL.HiH = PhysH();
+				g_PtGL.pHiText = (DWORD *)malloc( (size_t)g_PtGL.HiW*g_PtGL.HiH*4 );
+				if ( g_PtGL.pHiText ) {
+					for ( size_t i=0; i<(size_t)g_PtGL.HiW*g_PtGL.HiH; i++ ) g_PtGL.pHiText[i] = PT_OVERLAY_KEY;
+					if ( !g_PtGL.HiTex ) glGenTextures( 1, &g_PtGL.HiTex );
+					glBindTexture( GL_TEXTURE_2D, g_PtGL.HiTex );
+					glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, g_PtGL.HiW, g_PtGL.HiH, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0 );
+				}
+				SetRect( &g_PtGL.HiDirty, 0, 0, 0, 0 );
+			}
+			g_PtGL.HiSX = ScaleX(); g_PtGL.HiSY = ScaleY();
 		}
 		SetBoundsRect( g_PtGL.hOverlayDC, NULL, DCB_ENABLE | DCB_RESET );
 		*lphDC = g_PtGL.hOverlayDC;
@@ -534,34 +628,28 @@ STDMETHODIMP_(HRESULT) PtSurface::ReleaseDC( HDC hDC )
 		RECT r;
 		UINT res = GetBoundsRect( g_PtGL.hOverlayDC, &r, DCB_RESET );
 		SetBoundsRect( g_PtGL.hOverlayDC, NULL, DCB_DISABLE );
-		if ( !(res & DCB_SET) ) return DD_OK;
-		ClampRect( r, g_PtGL.OverlayW, g_PtGL.OverlayH );
-		int w = r.right-r.left, h = r.bottom-r.top;
-		if ( w<=0 || h<=0 ) return DD_OK;
-
-		DWORD *rgba = (DWORD *)malloc( w*h*4 );
-		if ( !rgba ) return DD_OK;
-		for ( int y=0; y<h; y++ ) {
-			DWORD *row = g_PtGL.pOverlayBits + (r.top+y)*g_PtGL.OverlayW + r.left;
-			for ( int x=0; x<w; x++ ) {
-				DWORD p = row[x], c = p & 0x00FFFFFF;
-				if ( p>>24 ) rgba[y*w+x] = BGRAtoRGBA( p );		// our antialiased text
-				else rgba[y*w+x] = ( c==PT_OVERLAY_KEY ) ? 0 : ( BGRAtoRGBA( c ) | 0xFF000000 );
-				row[x] = PT_OVERLAY_KEY;				// clear for the next GetDC
+		BOOL bDrew = FALSE;
+		PtSurface *pOld = g_PtGL.pRenderTarget;
+		// the game-size overlay: GDI drawing, and text when not scaled
+		if ( res & DCB_SET ) {
+			ClampRect( r, g_PtGL.OverlayW, g_PtGL.OverlayH );
+			if ( DrawOverlayLayer( g_PtGL.pOverlayBits, g_PtGL.OverlayW, g_PtGL.OverlayTex, r, FALSE, this ) ) {
+				bDrew = TRUE;
+				if ( g_PtTrace ) { fprintf( g_PtTrace, "TEXT overlay %d,%d-%d,%d\n", r.left, r.top, r.right, r.bottom ); PtGfx_TracePixels( "text" ); }
 			}
 		}
-		glBindTexture( GL_TEXTURE_2D, g_PtGL.OverlayTex );
-		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
-		glTexSubImage2D( GL_TEXTURE_2D, 0, r.left, r.top, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba );
-		free( rgba );
-
-		PtSurface *pOld = g_PtGL.pRenderTarget;
-		PtGfx_BindRenderTarget( this );
-		PtGfx_Draw2DQuad( g_PtGL.OverlayTex, g_PtGL.OverlayW, g_PtGL.OverlayH, r, r, FALSE, FALSE, TRUE );
-		g_PtStats.Overlays++;
-		if ( g_PtTrace ) { fprintf( g_PtTrace, "TEXT overlay %d,%d-%d,%d\n", r.left, r.top, r.right, r.bottom ); PtGfx_TracePixels( "text" ); }
-		PtGfx_BindRenderTarget( pOld );
-		m_bGPUNewer = TRUE;
+		// widescreen.md: the GPU-size text layer, on top
+		if ( g_PtGL.pHiText && !IsRectEmpty( &g_PtGL.HiDirty ) ) {
+			RECT hr = g_PtGL.HiDirty;
+			SetRect( &g_PtGL.HiDirty, 0, 0, 0, 0 );
+			ClampRect( hr, g_PtGL.HiW, g_PtGL.HiH );
+			if ( DrawOverlayLayer( g_PtGL.pHiText, g_PtGL.HiW, g_PtGL.HiTex, hr, TRUE, this ) ) bDrew = TRUE;
+		}
+		if ( bDrew ) {
+			g_PtStats.Overlays++;
+			PtGfx_BindRenderTarget( pOld );
+			m_bGPUNewer = TRUE;
+		}
 		return DD_OK;
 	}
 
@@ -630,14 +718,18 @@ static const char *s_VS2D =
 	"	vTex = aTex;\n"
 	"}\n";
 
+// uSharp (widescreen.md): sharp-bilinear sampling, PTGL_SHARP_GLSL (ptgfx_internal.h)
 static const char *s_FS2D =
 	"in vec2 vTex;\n"
 	"uniform sampler2D uTex;\n"
 	"uniform int uKeyed;\n"
 	"uniform int uOpaque;\n"
+	"uniform int uSharp;\n"
 	"out vec4 oColor;\n"
+	PTGL_SHARP_GLSL
 	"void main() {\n"
-	"	vec4 c = texture( uTex, vTex );\n"
+	"	vec2 dx = dFdx( vTex ), dy = dFdy( vTex );\n"
+	"	vec4 c = uSharp!=0 ? textureGrad( uTex, ptSharpUV( vTex, vec2( textureSize( uTex, 0 ) ), dx, dy ), dx, dy ) : texture( uTex, vTex );\n"
 	"	if ( uKeyed!=0 && c.a<0.5 ) discard;\n"
 	"	if ( uOpaque!=0 ) c.a = 1.0;\n"
 	"	oColor = c;\n"
@@ -657,6 +749,7 @@ BOOL PtGfx_InitGL( HWND hWnd )
 	g_PtGL.u2D_Tex    = glGetUniformLocation( g_PtGL.Prog2D, "uTex" );
 	g_PtGL.u2D_Keyed  = glGetUniformLocation( g_PtGL.Prog2D, "uKeyed" );
 	g_PtGL.u2D_Opaque = glGetUniformLocation( g_PtGL.Prog2D, "uOpaque" );
+	g_PtGL.u2D_Sharp  = glGetUniformLocation( g_PtGL.Prog2D, "uSharp" );
 
 	glGenVertexArrays( 1, &g_PtGL.VAO );
 	glBindVertexArray( g_PtGL.VAO );
@@ -670,15 +763,118 @@ void PtGfx_BindRenderTarget( PtSurface *pSurface )
 {
 	if ( !pSurface || !pSurface->m_FBO ) return;
 	glBindFramebuffer( GL_FRAMEBUFFER, pSurface->m_FBO );
-	glViewport( 0, 0, pSurface->Width(), pSurface->Height() );
+	glViewport( 0, 0, pSurface->PhysW(), pSurface->PhysH() );		// widescreen.md: GPU size
+	g_PtGL.pBound = pSurface;
+}
+
+// widescreen.md: game-size rectangle -> GPU-size scissor of the bound target. Edges are
+// rounded on their own (not x and width), so neighbouring rectangles still meet exactly.
+void PtGfx_Scissor( int x, int y, int w, int h )
+{
+	PtSurface *b = g_PtGL.pBound;
+	if ( !b || !b->IsScaled() ) { glScissor( x, y, w, h ); return; }
+	float sx = b->ScaleX(), sy = b->ScaleY();
+	int x0 = (int)floorf( x*sx + 0.5f ), x1 = (int)floorf( (x+w)*sx + 0.5f );
+	int y0 = (int)floorf( y*sy + 0.5f ), y1 = (int)floorf( (y+h)*sy + 0.5f );
+	glScissor( x0, y0, x1>x0 ? x1-x0 : 0, y1>y0 ? y1-y0 : 0 );
+}
+
+// widescreen.md: the GPU size of the screen's back buffer. Web: the page asks for one in
+// Module.ptRenderSize = { w, h } (web\settings.js, from the monitor and the UI size
+// setting); anything missing or odd keeps the game size (scale 1, exactly as before).
+// Kept within 0.5x..4x the game size and the GPU's limits.
+// a requested GPU size for game size lw x lh, kept within 0.5x..4x and the GPU's limits
+static void ClampRenderSize( int lw, int lh, int *pw, int *ph )
+{
+	int w = *pw, h = *ph;
+	if ( w<=0 || h<=0 ) { *pw = lw; *ph = lh; return; }
+#ifdef PT_WEB
+	GLint maxRB = 0, maxTex = 0;
+	glGetIntegerv( GL_MAX_RENDERBUFFER_SIZE, &maxRB );
+	glGetIntegerv( GL_MAX_TEXTURE_SIZE, &maxTex );
+	int lim = maxRB>0 ? maxRB : 4096;
+	if ( maxTex>0 && maxTex<lim ) lim = maxTex;
+#else
+	int lim = 4096;
+#endif
+	if ( w>lw*4 ) w = lw*4;
+	if ( h>lh*4 ) h = lh*4;
+	if ( w<lw/2 ) w = lw/2;
+	if ( h<lh/2 ) h = lh/2;
+	if ( w>lim ) w = lim;
+	if ( h>lim ) h = lim;
+	*pw = w; *ph = h;
+}
+
+void PtGfx_GetRenderSize( int lw, int lh, int *pw, int *ph )
+{
+	*pw = lw; *ph = lh;
+#ifdef PT_WEB
+	int w = EM_ASM_INT( { var r = Module['ptRenderSize']; return r && r.w > 0 ? Math.round( r.w ) : 0; } );
+	int h = EM_ASM_INT( { var r = Module['ptRenderSize']; return r && r.h > 0 ? Math.round( r.h ) : 0; } );
+	if ( w<=0 || h<=0 ) return;
+	*pw = w; *ph = h;
+	ClampRenderSize( lw, lh, pw, ph );
+#endif
+}
+
+// widescreen.md: live change of the back buffer's game size and GPU size (see ptgfx.h).
+// The same PtSurface object is kept (the game holds lpDDSBack): its description and CPU
+// copy take the new game size, and its GL storage is made again at the new GPU size.
+BOOL PtGfx_ResizeBackBuffer( int gw, int gh, int pw, int ph )
+{
+	PtSurface *b = g_PtGL.pBack;
+	if ( !b || !g_PtGL.bContext || gw<1 || gh<1 ) return FALSE;
+	ClampRenderSize( gw, gh, &pw, &ph );
+	if ( b->Width()==gw && b->Height()==gh && b->PhysW()==pw && b->PhysH()==ph ) return TRUE;
+
+	if ( b->Width()!=gw || b->Height()!=gh ) {
+		BYTE *p = (BYTE *)calloc( ( gw*b->m_Format.BytesPerPixel() + 3 ) & ~3, gh );
+		if ( !p ) return FALSE;
+		free( b->m_pPixels );
+		b->m_pPixels = p;
+		b->m_Desc.dwWidth = gw; b->m_Desc.dwHeight = gh;
+		b->m_Pitch = ( gw*b->m_Format.BytesPerPixel() + 3 ) & ~3;
+		b->m_Desc.lPitch = b->m_Pitch;
+		g_PtDisplayW = gw; g_PtDisplayH = gh;
+		if ( g_PtGL.pPrimary ) { g_PtGL.pPrimary->m_Desc.dwWidth = gw; g_PtGL.pPrimary->m_Desc.dwHeight = gh; }
+	}
+	b->m_PhysW = ( pw!=gw || ph!=gh ) ? pw : 0;
+	b->m_PhysH = ( pw!=gw || ph!=gh ) ? ph : 0;
+
+	if ( b->m_FBO ) glDeleteFramebuffers( 1, &b->m_FBO );
+	if ( b->m_DepthRB ) glDeleteRenderbuffers( 1, &b->m_DepthRB );
+	if ( b->m_GLTex ) glDeleteTextures( 1, &b->m_GLTex );
+	b->m_FBO = 0; b->m_DepthRB = 0; b->m_GLTex = 0;
+	b->m_bGPUNewer = FALSE;
+	if ( g_PtGL.pBound==b ) g_PtGL.pBound = 0;
+	if ( !b->MakeRenderTarget() ) return FALSE;
+	b->m_bDirty = FALSE;
+	PtGL_Log( "render scale: game %dx%d, GPU %dx%d (live change)", gw, gh, b->PhysW(), b->PhysH() );
+#ifdef PT_WEB
+	emscripten_set_canvas_element_size( "#canvas", b->PhysW(), b->PhysH() );
+	EM_ASM( { var r = {}; r.gw = $0; r.gh = $1; r.w = $2; r.h = $3; Module['ptRenderActual'] = r; }, gw, gh, b->PhysW(), b->PhysH() );
+#endif
+	PtGfx_BindRenderTarget( g_PtGL.pRenderTarget ? g_PtGL.pRenderTarget : b );
+	PtGfx_InvalidateDeviceState();
+	return TRUE;
 }
 
 // Draws src (in texture pixels, top-down) to dst (render target pixels, top-down).
-void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RECT &dst, BOOL bKeyed, BOOL bOpaque, BOOL bBlend )
+void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RECT &dst, BOOL bKeyed, BOOL bOpaque, BOOL bBlend, BOOL bPhysDst )
 {
 	PtSurface *rt = g_PtGL.pRenderTarget;
-	GLint vp[4];
-	glGetIntegerv( GL_VIEWPORT, vp );
+	PtSurface *b = g_PtGL.pBound;
+	// dst units: the bound target's game size (widescreen.md - the viewport may be bigger)
+	float scrW, scrH;
+	if ( b ) { scrW = (float)( bPhysDst ? b->PhysW() : b->Width() ); scrH = (float)( bPhysDst ? b->PhysH() : b->Height() ); }
+	else {
+		GLint vp[4];
+		glGetIntegerv( GL_VIEWPORT, vp );
+		scrW = (float)vp[2]; scrH = (float)vp[3];
+	}
+	// drawn bigger than the game size: sharp-bilinear instead of nearest
+	BOOL bSharp = b && b->IsScaled() && !bPhysDst;
 
 	float u0 = (float)src.left/texW, u1 = (float)src.right/texW;
 	float v0 = (float)src.top/texH,  v1 = (float)src.bottom/texH;
@@ -686,14 +882,15 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 	float verts[] = { x0,y0,u0,v0,  x1,y0,u1,v0,  x0,y1,u0,v1,  x1,y1,u1,v1 };
 
 	glUseProgram( g_PtGL.Prog2D );
-	glUniform2f( g_PtGL.u2D_Screen, (float)vp[2], (float)vp[3] );
+	glUniform2f( g_PtGL.u2D_Screen, scrW, scrH );
 	glUniform1i( g_PtGL.u2D_Tex, 0 );
 	glUniform1i( g_PtGL.u2D_Keyed, bKeyed );
 	glUniform1i( g_PtGL.u2D_Opaque, bOpaque );
+	glUniform1i( g_PtGL.u2D_Sharp, bSharp );
 	glActiveTexture( GL_TEXTURE0 );
 	glBindTexture( GL_TEXTURE_2D, tex );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, bSharp ? GL_LINEAR : GL_NEAREST );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
 
@@ -745,7 +942,7 @@ void PtGfx_TracePixels( const char *szWhat )
 
 static void SaveBackBufferBMP( PtSurface *pBack, int frame )
 {
-	int w = pBack->Width(), h = pBack->Height();
+	int w = pBack->PhysW(), h = pBack->PhysH();
 	BYTE *rgba = (BYTE *)malloc( w*h*4 );
 	if ( !rgba ) return;
 	glBindFramebuffer( GL_READ_FRAMEBUFFER, pBack->m_FBO );
@@ -774,10 +971,11 @@ static void SaveBackBufferBMP( PtSurface *pBack, int frame )
 static void LogFrameStats( int frame )
 {
 	GLenum err = glGetError();
-	PtGL_Log( "frame %d: draws %d (verts %d), blits %d, colorfills %d, text overlays %d, uploads %d, rt switches %d, GL error 0x%X, back %dx%d, rt %s",
+	PtGL_Log( "frame %d: draws %d (verts %d), blits %d, colorfills %d, text overlays %d, uploads %d, rt switches %d, GL error 0x%X, back %dx%d (GPU %dx%d), rt %s",
 		frame, g_PtStats.Draws, g_PtStats.Verts, g_PtStats.Blits, g_PtStats.Fills, g_PtStats.Overlays,
 		g_PtStats.Uploads, g_PtStats.RTSwitches, err,
 		g_PtGL.pBack ? g_PtGL.pBack->Width() : 0, g_PtGL.pBack ? g_PtGL.pBack->Height() : 0,
+		g_PtGL.pBack ? g_PtGL.pBack->PhysW() : 0, g_PtGL.pBack ? g_PtGL.pBack->PhysH() : 0,
 		g_PtGL.pRenderTarget==g_PtGL.pBack ? "back" : "other" );
 }
 
@@ -803,6 +1001,16 @@ void PtGfx_Present( const RECT *lpSrc )
 	GetClientRect( g_PtGL.hWnd, &client );
 	RECT src = { 0, 0, pBack->Width(), pBack->Height() };
 	if ( lpSrc ) src = *lpSrc;
+	// widescreen.md: src is in game-size pixels, the FBO in GPU-size ones; the window (the
+	// page's canvas on the web) holds the GPU size too, while GetClientRect reports the
+	// game size the window was created at
+	if ( pBack->IsScaled() ) {
+		float sx = pBack->ScaleX(), sy = pBack->ScaleY();
+		src.left = (LONG)floorf( src.left*sx + 0.5f ); src.right = (LONG)floorf( src.right*sx + 0.5f );
+		src.top = (LONG)floorf( src.top*sy + 0.5f );   src.bottom = (LONG)floorf( src.bottom*sy + 0.5f );
+		client.right = (LONG)floorf( client.right*sx + 0.5f );
+		client.bottom = (LONG)floorf( client.bottom*sy + 0.5f );
+	}
 
 	glBindFramebuffer( GL_READ_FRAMEBUFFER, pBack->m_FBO );
 	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, 0 );

@@ -1,4 +1,4 @@
-﻿#ifndef _HO_OPENING_H_
+#ifndef _HO_OPENING_H_
 #define _HO_OPENING_H_
 
 #define FADE_IN		0
@@ -139,6 +139,7 @@ public:
 	int			LoginGameServer(int serverIndex);
 
 	int		Init();
+	void	Relayout();			// widescreen.md: the game size changed while running
 	int		Load();
 	void	Close();
 	

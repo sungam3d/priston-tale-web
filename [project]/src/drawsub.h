@@ -6,18 +6,12 @@
 #define	dsARRAY_TOP		0
 #define	dsARRAY_RIGHT	1
 #define	dsARRAY_BOTTOM	2
-// a fixed HUD dock (skill bar, status orbs, inventory button, ...) that sits near a corner
-// like dsARRAY_LEFT/TOP but, unlike those, should still shift a little toward the middle of
-// a wide/tall window instead of staying glued to the true corner: adds dsCenterOffset_X/Y
-// (Winmain.cpp), independently of dsARRAY_RIGHT/BOTTOM's own edge-tracking offset
-#define	dsARRAY_CENTER	4
 
 
 extern int	dsDrawOffsetArray;
 
 extern int	dsDrawOffset_X;
 extern int	dsDrawOffset_Y;
-extern int	dsCenterOffset_X;		// X only: these docks are already correctly bottom-anchored
 
 
 int dsTextLineOut( HDC hdc , int x, int y, LPCTSTR lpszString , int nCount );		//문자열 출력

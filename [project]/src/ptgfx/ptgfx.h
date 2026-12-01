@@ -110,6 +110,12 @@ struct PtSkyLight {
 };
 void PtGfx_SkyLights( const PtWeatherScene *s, const PtSkyLight *sun, const PtSkyLight *moon );
 
+// widescreen.md: change the screen's back buffer while the game runs - the game size
+// (gw x gh: what the game draws in and gets mouse coordinates in) and the GPU size it is
+// drawn at (pw x ph; 0 or equal = not scaled). The caller updates the game's own size
+// variables, window and projection (Winmain.cpp PtWeb_PollDisplay).
+BOOL PtGfx_ResizeBackBuffer( int gw, int gh, int pw, int ph );
+
 // Fonts are forced to non-antialiased so GDI text has no colour fringes when
 // drawn into the transparent text overlay.
 HFONT WINAPI PtGfx_CreateFontA( int cHeight, int cWidth, int cEscapement, int cOrientation, int cWeight,

@@ -12,6 +12,9 @@
 // with the Downloads button under the game.
 (function () {
 	var MODE_KEY = 'ptDownloadMode';				// 'stream' | 'full'
+	var CONC_KEY = 'ptDownloadConcurrency';		// how many files at once (many are tiny: more can be faster)
+	var CONC_OPTS = [4, 8, 16, 24, 32];
+	var CONC_DEFAULT = 8;
 	var CACHE = 'pt-data-1';						// web\sw.js CACHE
 	var RECORD_URL = new URL('__pt_full_record', location.href).href;
 	var DATA_BASE = new URL('data/', location.href).href;
@@ -20,6 +23,11 @@
 
 	function getMode() { try { return localStorage.getItem(MODE_KEY) || ''; } catch (e) { return ''; } }
 	function setMode(m) { try { localStorage.setItem(MODE_KEY, m); } catch (e) {} }
+	function getConcurrency() {
+		try { var n = +localStorage.getItem(CONC_KEY); return CONC_OPTS.indexOf(n) >= 0 ? n : CONC_DEFAULT; }
+		catch (e) { return CONC_DEFAULT; }
+	}
+	function setConcurrency(n) { try { localStorage.setItem(CONC_KEY, String(n)); } catch (e) {} }
 
 	function gb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e7 ? Math.round(n / 1e6) + ' MB' : (n / 1e6).toFixed(1) + ' MB'; }
 	function num(n) { return n.toLocaleString('en'); }
@@ -41,10 +49,16 @@
 		'.pt-dl .opt span{color:#a8a294}' +
 		'.pt-dl .opt.cur{border-color:#6b5a32}' +
 		'.pt-dl .n{color:#807a6c;font-size:12px}' +
+		'.pt-dl .conc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#a8a294;font-size:12px}' +
+		'.pt-dl .conc select{background:#1b1a21;color:#d8d4c8;border:1px solid #34323c;border-radius:4px;padding:3px 8px;font:inherit}' +
 		'.pt-dl .warn{color:#e0a060;font-size:12px}' +
 		'.pt-dl .bar{height:6px;border-radius:3px;background:#2a2620;overflow:hidden;position:relative}' +
 		'.pt-dl .bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#9a7430,#e2bb62);border-radius:3px;transition:width .3s}' +
+		'.pt-dl .live{display:flex;flex-direction:column;gap:6px}' +
 		'.pt-dl .d{color:#a8a294;font-variant-numeric:tabular-nums}' +
+		'.pt-dl .files{color:#807a6c;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+		'.pt-dl .fail{color:#e0a060;font-size:12px}' +
+		'.pt-dl .fail:empty{display:none}' +
 		'.pt-dl .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}' +
 		'.pt-dl .btn{background:#2a2620;color:#e8cf8e;border:1px solid #9a7430;border-radius:4px;padding:5px 12px;cursor:pointer;font:inherit}' +
 		'.pt-dl .btn.q{background:none;color:#a8a294;border-color:#34323c}' +
@@ -112,11 +126,11 @@
 	}
 
 	// ---- the download ----
-	var sync = null;				// { done, doneBytes, failed, files, bytes, t0, stop, playing }
+	var sync = null;				// { done, doneBytes, failed, files, bytes, t0, stop, playing, active }
 	function runSync(playing) {
 		if (sync) { sync.playing = sync.playing || playing; return sync.promise; }
-		var s = sync = { done: 0, doneBytes: 0, failed: 0, files: plan.todo.length, bytes: plan.todoBytes, t0: Date.now(), stop: false, playing: playing };
-		var queue = plan.todo.slice(), running = 0;
+		var s = sync = { done: 0, doneBytes: 0, failed: 0, files: plan.todo.length, bytes: plan.todoBytes, t0: Date.now(), stop: false, playing: playing, active: {} };
+		var queue = plan.todo.slice(), running = 0, nextId = 0;
 		var saver = setInterval(saveRecord, 15000);
 		s.promise = new Promise(function (finish) {
 			function one(e, tries) {
@@ -131,18 +145,23 @@
 				});
 			}
 			function pump() {
-				// fewer at once while the game plays, so its own downloads come first
-				var limit = s.playing ? 3 : 8;
+				// fewer at once while the game plays, so its own downloads come first;
+				// read live so changing the setting (below) takes effect without restarting
+				var limit = s.playing ? Math.min(4, getConcurrency()) : getConcurrency();
 				while (!s.stop && running < limit && queue.length) {
 					var e = queue.shift();
 					running++;
-					one(e, 0).then((function (e) { return function () {
+					var id = ++nextId;
+					s.active[id] = e.rel;
+					draw();
+					one(e, 0).then((function (e, id) { return function () {
 						running--;
+						delete s.active[id];
 						s.done++;
 						s.doneBytes += e.size;
 						draw();
 						pump();
-					}; })(e));
+					}; })(e, id));
 				}
 				if (!running && (s.stop || !queue.length)) {
 					clearInterval(saver);
@@ -157,8 +176,31 @@
 		});
 		return s.promise;
 	}
+	// what is downloading right now, as a short readable line
+	function activeText(s) {
+		var names = {};
+		for (var id in s.active) names[s.active[id]] = true;
+		names = Object.keys(names);
+		if (!names.length) return '';
+		var shown = names.slice(0, 5).map(function (n) { return n.split('/').pop(); });
+		return 'Now: ' + shown.join(', ') + (names.length > shown.length ? ' +' + (names.length - shown.length) + ' more' : '');
+	}
 
 	// ---- what is on screen ----
+	// The live progress block (bar, file/byte count, current files, failures): its own
+	// little group of elements, dropped into whichever panel is open - the sync panel while
+	// starting, and the choice panel too when reopened over a download already running in
+	// the background (the Downloads button's own full-game toggle).
+	function liveBlock() {
+		var wrap = el('div', 'live');
+		var bar = el('div', 'bar');
+		bar.appendChild(el('i'));
+		wrap.appendChild(bar);
+		wrap.appendChild(el('div', 'd', ''));
+		wrap.appendChild(el('div', 'files', ''));
+		wrap.appendChild(el('div', 'fail', ''));
+		return wrap;
+	}
 	var btn = null, gateDone = null, lastSync = null;
 	function draw() {
 		var s = sync || lastSync;
@@ -167,15 +209,38 @@
 			btn.textContent = sync ? 'Downloading game ' + Math.floor(100 * (sync.bytes ? sync.doneBytes / sync.bytes : 1)) + '%' :
 				mode == 'full' ? 'Downloads: full game' : 'Downloads: as you play';
 		}
-		if (panel.hidden || panel.dataset.view != 'sync' || !s) return;
+		if (panel.hidden || !s) return;
+		var live = card.querySelector('.live');
+		if (!live) return;
 		var frac = s.bytes ? s.doneBytes / s.bytes : 1;
-		card.querySelector('.bar i').style.width = Math.max(2, Math.min(100, frac * 100)) + '%';
+		live.querySelector('.bar i').style.width = Math.max(2, Math.min(100, frac * 100)) + '%';
 		var secs = (Date.now() - s.t0) / 1000, rate = s.doneBytes / Math.max(secs, 0.1), left = rate ? (s.bytes - s.doneBytes) / rate : 0;
-		card.querySelector('.d').textContent = num(s.done) + ' of ' + num(s.files) + ' files · ' + gb(s.doneBytes) + ' of ' + gb(s.bytes) +
+		live.querySelector('.d').textContent = num(s.done) + ' of ' + num(s.files) + ' files · ' + gb(s.doneBytes) + ' of ' + gb(s.bytes) +
 			(secs > 3 && rate ? ' · ' + gb(rate) + '/s' + (left > 5 ? ' · about ' + (left < 90 ? Math.round(left) + ' s' : Math.round(left / 60) + ' min') + ' left' : '') : '');
-		if (!sync && s.failed) card.querySelector('.n').textContent = num(s.failed) + ' file(s) could not be downloaded; the game downloads them when it needs them.';
+		live.querySelector('.files').textContent = sync ? activeText(s) : '';
+		live.querySelector('.fail').textContent = (!sync && s.failed) ?
+			num(s.failed) + ' file(s) could not be downloaded; the game downloads them when it needs them.' : '';
 	}
 	function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+	// "Files downloaded at once": most of them are tiny, so more at a time can finish sooner
+	// on a fast connection. Shown on the choice panel and while a download is running; pump()
+	// (above) reads the setting live, so a change here applies right away.
+	function concRow() {
+		var row = el('div', 'conc');
+		row.appendChild(el('span', null, 'Files downloaded at once:'));
+		var sel = document.createElement('select');
+		CONC_OPTS.forEach(function (n) {
+			var o = document.createElement('option');
+			o.value = n; o.textContent = n;
+			sel.appendChild(o);
+		});
+		sel.value = getConcurrency();
+		sel.onchange = function () { setConcurrency(+sel.value); };
+		row.appendChild(sel);
+		row.appendChild(el('span', null, 'Higher can be faster when there are many small files, on a fast connection.'));
+		return row;
+	}
 
 	// "How should the game download?" -> resolves 'stream' or 'full' (or null: closed)
 	function showChoice(running) {
@@ -186,6 +251,7 @@
 			var h = el('h2', null, running ? 'Downloads' : 'How should the game download?');
 			h.id = 'pt-dl-t';
 			card.appendChild(h);
+			if (sync) card.appendChild(liveBlock());		// a full download is running in the background: show it
 			var mode = getMode();
 			var a = el('button', 'opt' + (mode == 'stream' ? ' cur' : ''));
 			a.appendChild(el('b', null, 'Play now'));
@@ -209,6 +275,7 @@
 			});
 			card.appendChild(el('div', 'n', running ? 'Files you already have are kept either way.' :
 				'You can change this later with the Downloads button under the game.'));
+			card.appendChild(concRow());
 			if (running) {
 				var row = el('div', 'row'), c = el('button', 'btn q', 'Close');
 				c.onclick = function () { close(); answer(null); };
@@ -222,6 +289,7 @@
 			b.onclick = function () { close(); answer('full'); };
 			panel.hidden = false;
 			(mode == 'full' ? b : a).focus();
+			draw();
 		});
 	}
 	// the download's progress; resolves when it is done or the player chose to play
@@ -233,12 +301,10 @@
 			var h = el('h2', null, update ? 'Updating the game' : 'Downloading the full game');
 			h.id = 'pt-dl-t';
 			card.appendChild(h);
-			var bar = el('div', 'bar');
-			bar.appendChild(el('i'));
-			card.appendChild(bar);
-			card.appendChild(el('div', 'd', ''));
+			card.appendChild(liveBlock());
 			card.appendChild(el('div', 'n', update ? 'Only the files that changed since your last visit.' :
 				'Only this once: later visits download just the files that change. You can play while it downloads.'));
+			card.appendChild(concRow());
 			var row = el('div', 'row'), p = el('button', 'btn', 'Play while it downloads');
 			p.onclick = function () { panel.hidden = true; play(); };
 			row.appendChild(p);

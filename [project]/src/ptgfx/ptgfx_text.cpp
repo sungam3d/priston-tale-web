@@ -117,6 +117,10 @@ struct PtFont {
 	int boldExtra;			// synthetic bold: draw twice, 1 pixel apart
 	UINT codePage;
 	std::map<int, PtGlyph *> glyphs;
+	// widescreen.md: the same font rasterized bigger, for the hi-res text layer (NULL until
+	// first needed; rebuilt if the scale changes). Layout always uses this font's metrics.
+	struct PtFont *pHi;
+	float hiScale;
 };
 
 static std::map<std::string, PtFont *> s_Fonts;		// LOGFONT key + code page -> sized font
@@ -190,9 +194,36 @@ static PtFont *GetFont( HDC hdc )
 		f->height = f->ascent + f->descent;
 		f->pExtra = ExtraFont( f->codePage );
 		f->scaleExtra = f->pExtra ? (float)f->height / ( f->pExtra->winAscent + f->pExtra->winDescent ) : 0;
+		f->pHi = NULL;
+		f->hiScale = 0;
 	}
 	s_Fonts[key] = f;
 	return f;
+}
+
+// widescreen.md: f rasterized s times bigger (glyph shapes only - advances and line
+// height still come from f, so text measures and wraps exactly as at the game size)
+static PtFont *HiFont( PtFont *f, float s )
+{
+	if ( f->pHi && f->hiScale==s ) return f->pHi;
+	if ( f->pHi ) {
+		for ( std::map<int, PtGlyph *>::iterator it = f->pHi->glyphs.begin(); it!=f->pHi->glyphs.end(); ++it ) delete it->second;
+		delete f->pHi;
+	}
+	PtFont *h = new PtFont;
+	*h = *f;
+	h->glyphs.clear();
+	h->scale = f->scale*s;
+	h->scaleExtra = f->scaleExtra*s;
+	h->ascent = (int)floorf( f->ascent*s + 0.5f );
+	h->descent = (int)floorf( f->descent*s + 0.5f );
+	h->height = h->ascent + h->descent;
+	h->boldExtra = 0;
+	h->pHi = NULL;
+	h->hiScale = 0;
+	f->pHi = h;
+	f->hiScale = s;
+	return h;
 }
 
 static PtGlyph *GetGlyph( PtFont *f, int cp )
@@ -264,6 +295,10 @@ struct PtTarget {
 	RECT clip;
 	DWORD color;		// BGR
 	RECT drawn;
+	// widescreen.md: glyphs go to the GPU-size text layer (g_PtGL.pHiText) instead
+	BOOL bHi;
+	float hsx, hsy;
+	RECT hclip, hdrawn;
 };
 
 static BOOL GetTarget( HDC hdc, PtTarget &t )
@@ -288,8 +323,23 @@ static BOOL GetTarget( HDC hdc, PtTarget &t )
 	COLORREF c = GetTextColor( hdc );
 	t.color = ( GetRValue(c)<<16 ) | ( GetGValue(c)<<8 ) | GetBValue(c);
 	SetRect( &t.drawn, 0, 0, 0, 0 );
+	SetRect( &t.hdrawn, 0, 0, 0, 0 );
+	t.bHi = t.bOverlay && g_PtGL.pHiText && g_PtGL.HiSX>1.0f;
+	t.hsx = t.bHi ? g_PtGL.HiSX : 1.0f;
+	t.hsy = t.bHi ? g_PtGL.HiSY : 1.0f;
 	GdiFlush();			// GDI may still be writing to the bitmap
 	return TRUE;
+}
+
+// widescreen.md: the clip box in GPU-size pixels (call after the last change to t.clip)
+static void HiClip( PtTarget &t )
+{
+	t.hclip.left = (int)floorf( t.clip.left*t.hsx + 0.5f );
+	t.hclip.top = (int)floorf( t.clip.top*t.hsy + 0.5f );
+	t.hclip.right = (int)floorf( t.clip.right*t.hsx + 0.5f );
+	t.hclip.bottom = (int)floorf( t.clip.bottom*t.hsy + 0.5f );
+	if ( t.hclip.right>g_PtGL.HiW ) t.hclip.right = g_PtGL.HiW;
+	if ( t.hclip.bottom>g_PtGL.HiH ) t.hclip.bottom = g_PtGL.HiH;
 }
 
 static inline void PutPixel( PtTarget &t, int x, int y, int a )
@@ -336,6 +386,29 @@ static void DrawGlyph( PtTarget &t, PtGlyph *gl, int px, int by )
 // Draws a run with its top-left (cell) corner at x,y.
 static void DrawRun( PtTarget &t, PtFont *f, const int *cps, int n, int x, int y )
 {
+	if ( t.bHi ) {
+		// widescreen.md: same layout (game-size advances), bigger glyphs into the GPU-size
+		// layer. DrawGlyph works on t's bits/size/clip/drawn: swap the layer's in for the run.
+		PtFont *h = HiFont( f, t.hsy );
+		DWORD *bits = t.bits; int w = t.w, hh = t.h; RECT clip = t.clip, drawn = t.drawn;
+		HiClip( t );
+		t.bits = g_PtGL.pHiText; t.w = g_PtGL.HiW; t.h = g_PtGL.HiH; t.clip = t.hclip; t.drawn = t.hdrawn;
+		int by = (int)floorf( ( y + f->ascent )*t.hsy + 0.5f );
+		int boldSteps = f->boldExtra ? (int)floorf( t.hsx + 0.5f ) : 0;
+		for ( int i=0; i<n; i++ ) {
+			PtGlyph *gl = GetGlyph( f, cps[i] );		// advance (layout)
+			PtGlyph *gh = GetGlyph( h, cps[i] );		// shape
+			if ( gh->w ) {
+				int px = (int)floorf( x*t.hsx + 0.5f );
+				DrawGlyph( t, gh, px, by );
+				for ( int k=1; k<=boldSteps; k++ ) DrawGlyph( t, gh, px+k, by );
+			}
+			x += gl->advance;
+		}
+		t.hdrawn = t.drawn;
+		t.bits = bits; t.w = w; t.h = hh; t.clip = clip; t.drawn = drawn;
+		return;
+	}
 	int by = y + f->ascent;
 	for ( int i=0; i<n; i++ ) {
 		PtGlyph *gl = GetGlyph( f, cps[i] );
@@ -349,6 +422,11 @@ static void DrawRun( PtTarget &t, PtFont *f, const int *cps, int n, int x, int y
 
 static void FinishTarget( HDC hdc, PtTarget &t )
 {
+	// widescreen.md: the GPU-size layer keeps its own dirty rectangle (surface ReleaseDC)
+	if ( t.bHi && !IsRectEmpty( &t.hdrawn ) ) {
+		if ( IsRectEmpty( &g_PtGL.HiDirty ) ) g_PtGL.HiDirty = t.hdrawn;
+		else UnionRect( &g_PtGL.HiDirty, &g_PtGL.HiDirty, &t.hdrawn );
+	}
 	if ( IsRectEmpty( &t.drawn ) ) return;
 	// keep the overlay's dirty rectangle (GetBoundsRect) up to date
 	SetBoundsRect( hdc, &t.drawn, DCB_ACCUMULATE );

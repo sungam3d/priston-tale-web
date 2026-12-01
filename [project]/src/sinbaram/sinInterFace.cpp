@@ -1,4 +1,4 @@
-﻿/*----------------------------------------------------------------------------*
+/*----------------------------------------------------------------------------*
 *	파일명 :  sinInterFace.cpp	
 *	하는일 :  인터페이스에 관한 모든걸 관리한다 
 *	작성일 :  최종업데이트 12월
@@ -175,6 +175,20 @@ cINTERFACE::~cINTERFACE()
 /*----------------------------------------------------------------------------*
 *							     초기화 
 *-----------------------------------------------------------------------------*/	
+// widescreen.md: the game size changed while running (Winmain.cpp PtWeb_PollDisplay) -
+// the screen-centred boxes Init places from WinSizeX/Y
+void sinRelayoutForScreen()
+{
+	ReStartMainXY.x = (WinSizeX/2) - (187/2);
+	ReStartMainXY.y = (WinSizeY/2) - (127/2)-100;
+	ReStartTextXY.x = ReStartMainXY.x+23;
+	ReStartTextXY.y = ReStartMainXY.y+73;
+	SkillMasterMainXY.x = (WinSizeX/2) - (187/2)-30;
+	SkillMasterMainXY.y = (WinSizeY/2) - (127/2)-100;
+	SkillMasterTextXY.x = SkillMasterMainXY.x+23;
+	SkillMasterTextXY.y = SkillMasterMainXY.y+73;
+}
+
 void cINTERFACE::Init()
 {
 
@@ -509,18 +523,29 @@ void cINTERFACE::Draw()
 	dsDrawTexImage( cInterFace.MatMenu[0] , 800-256-256, 600-128, 256, 128 , 255 );  //인터페이스 메인      
 	dsDrawTexImage( cInterFace.MatMenu[1] , 800-256, 600-64, 256, 64 , 255 );      //인터페이스 메인 
 
-	//확장 인터페이스 
-	DrawSprite(800,WinSizeY-64,lpGrowInterLeft,0,0,66,64,777);  // 확장인터페이스 플렉         
+	// widescreen.md: these 777 pieces skip the draw offset, so they add the centred HUD's
+	// X shift themselves (dsHudShift_X; 0 when not centred) to start where the bar ends
+	extern int dsHudShift_X;
+	int growX = 800 + dsHudShift_X;
 
-	for(i = 0; i < 3; i++){
-		if(sinWinSizeX[i] == WinSizeX){
-			for(j = 0; j < sinWinSizeXindex[i] ; j++){
-				DrawSprite(800+66+(64*j),WinSizeY-64,lpGrowInterMiddle,0,0,64,64,777);
-			}
+	//확장 인터페이스
+	DrawSprite(growX,WinSizeY-64,lpGrowInterLeft,0,0,66,64,777);  // 확장인터페이스 플렉
+
+	// widescreen.md: the original only filled this bar at exactly 1024/1280/1600 wide
+	// (sinWinSizeX/sinWinSizeXindex above), leaving a gap at any other width such as
+	// 1366. The table's pattern is "enough 64px middle tiles to reach 30px from the
+	// right edge, then the 40px end cap at WinSizeX-30"; this does the same for any
+	// width, and is pixel-identical at the three table widths.
+	int rightX = growX+66;
+	if ( WinSizeX>growX+66+30 ) {
+		int tiles = ( WinSizeX-(growX+66+30) + 63 )/64;
+		for(j = 0; j < tiles ; j++){
+			DrawSprite(growX+66+(64*j),WinSizeY-64,lpGrowInterMiddle,0,0,64,64,777);
 		}
+		rightX = WinSizeX-30;
 	}
 
-	DrawSprite(800+66+(64*j),WinSizeY-64,lpGrowInterRight,0,0,40,64,777);
+	DrawSprite(rightX,WinSizeY-64,lpGrowInterRight,0,0,40,64,777);
 
 
 	//DrawSprite(100,200,lpGrowInterLeft,0,0,80,80);
@@ -2732,7 +2757,7 @@ void cINTERFACE::DrawInterText()
 		dsTextLineOut(hdc,InfoMessageBoxPos.x,InfoMessageBoxPos.y , szInfoMsgBuff5,lstrlen(szInfoMsgBuff5));
 	if(ShowExpPercentFlag){  
 		SetTextColor( hdc, RGB(202,254,251) );
-		dsDrawOffsetArray = dsARRAY_BOTTOM|dsARRAY_CENTER;	// matches the rest of cINTERFACE (sinMain.cpp)
+		dsDrawOffsetArray = dsARRAY_BOTTOM;
 		dsTextLineOut(hdc,511,552 , szInfoMsgBuff6,lstrlen(szInfoMsgBuff6));
 		dsDrawOffsetArray = dsARRAY_TOP;
 

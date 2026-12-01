@@ -1,4 +1,4 @@
-﻿#include "..\\sinbaram\\SinLinkHeader.h"
+#include "..\\sinbaram\\SinLinkHeader.h"
 #ifdef PT_GFX_GL
 #include "..\\ptgfx\\ptgfx.h"			// shadow test view (?shadowtest)
 #include "..\\weather.h"				// the weather picked in the settings, behind the login
@@ -213,6 +213,16 @@ int HoOpening::Init()
 	startAccountAddY = 290;
 
 	return TRUE;
+}
+
+// widescreen.md: the game size changed while running (Winmain.cpp PtWeb_PollDisplay):
+// the same layout Init works out, from the new size
+void HoOpening::Relayout()
+{
+	m_AddWidth  = (smScreenWidth-800)/2;
+	m_AddHeight = (smScreenHeight-600)/2;
+	startLogoX = 100 + m_AddWidth;
+	startLogoY = 63 + m_AddHeight;
 }
 
 

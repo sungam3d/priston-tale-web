@@ -8,19 +8,38 @@ extern int WinSizeY;
 int	dsDrawOffsetArray = 0;
 int	dsDrawOffset_X = 0;
 int	dsDrawOffset_Y = 0;
-int	dsCenterOffset_X = 0;		// see dsARRAY_CENTER (drawsub.h)
+int	dsHudShift_X = 0;			// widescreen.md: see dsHudCenterX (set only around sinDraw)
+
+// widescreen.md - centred HUD. The bottom HUD (chat, HP/stamina/mana, the two skill orbs,
+// skill bar, and the inventory/status/skill panels) is laid out on an 800-wide design whose
+// middle (x 400) is the orbs. On a wider game size the whole design is moved right by this
+// much, so the orbs sit in the middle of the screen. The mouse gets the SAME shift in
+// dsMenuCursorPos, in exactly the region the original Y offset applies to (below screen
+// y 400, outside the right-docked windows); drawing gets it for dsARRAY_BOTTOM pieces drawn
+// in that same region. Never change one side without the other (see widescreen.md).
+int dsHudCenterX()
+{
+	return WinSizeX>800 ? (WinSizeX-800)/2 : 0;
+}
+
+// the X shift for a dsARRAY_BOTTOM (not RIGHT) piece whose final screen top is screenY
+static int dsHudShiftFor( int screenY )
+{
+	if ( !dsHudShift_X ) return 0;
+	if ( !(dsDrawOffsetArray&dsARRAY_BOTTOM) || (dsDrawOffsetArray&dsARRAY_RIGHT) ) return 0;
+	return screenY>400 ? dsHudShift_X : 0;
+}
 
 int dsTextLineOut( HDC hdc , int x, int y, LPCTSTR lpszString , int nCount )
 {
-	if ( dsDrawOffset_X || dsDrawOffset_Y || dsCenterOffset_X ) {
+	if ( dsDrawOffset_X || dsDrawOffset_Y ) {
 		if ( dsDrawOffsetArray&dsARRAY_RIGHT )
 			x += dsDrawOffset_X;
-		else if ( dsDrawOffsetArray&dsARRAY_CENTER )
-			x += dsCenterOffset_X;
 
 		if ( dsDrawOffsetArray&dsARRAY_BOTTOM )
 			y += dsDrawOffset_Y;
 	}
+	x += dsHudShiftFor( y );
 
 	return TextOut( hdc , x, y, lpszString , nCount );
 }
@@ -28,15 +47,15 @@ int dsTextLineOut( HDC hdc , int x, int y, LPCTSTR lpszString , int nCount )
 int dsGetDrawOffset( int *sx , int *sy )
 {
 
-	if ( dsDrawOffset_X==0 && dsDrawOffset_Y==0 && dsCenterOffset_X==0 ) return TRUE;
+	if ( dsDrawOffset_X==0 && dsDrawOffset_Y==0 && dsHudShift_X==0 ) return TRUE;
 
 	if ( dsDrawOffsetArray&dsARRAY_RIGHT )
 		*sx += dsDrawOffset_X;
-	else if ( dsDrawOffsetArray&dsARRAY_CENTER )
-		*sx += dsCenterOffset_X;
 
 	if ( dsDrawOffsetArray&dsARRAY_BOTTOM )
 		*sy += dsDrawOffset_Y;
+
+	*sx += dsHudShiftFor( *sy );
 
 	return TRUE;
 }
@@ -52,14 +71,8 @@ int dsMenuCursorPos( POINT *lpCursorPos , int Mode )
 		BackCursorPos.x = lpCursorPos->x;
 		BackCursorPos.y = lpCursorPos->y;
 
-		// the same formula as the matching draw offset (Winmain.cpp dsDrawOffset_X/Y): this
-		// turns a real cursor position back into "design space" for menu hit-testing, and
-		// must move the cursor by exactly as much as the menu itself was actually drawn by
-		{
-		int uiX=(WinSizeX>1280?1280:WinSizeX), uiY=(WinSizeY>1024?1024:WinSizeY);
-		x = (WinSizeX-uiX)/2 + (uiX-800);
-		y = (WinSizeY-uiY)/2 + (uiY-600);
-		}
+		x = WinSizeX-800;
+		y = WinSizeY-600;
 
 		if ( x>0 ) {
 			if ( lpCursorPos->x>=600 && lpCursorPos->y<=y+420 && ( !sSinWarpGate.ShowFlag || Mode!=1 ) ) {
@@ -78,6 +91,9 @@ int dsMenuCursorPos( POINT *lpCursorPos , int Mode )
 				if ( lpCursorPos->y>400) {
 					lpCursorPos->y -= y;
 					if ( lpCursorPos->y<420 )lpCursorPos->y = 0;
+					// widescreen.md: the centred HUD's X shift - the HUD logic (1) and the
+					// "over the HUD?" check (2) only; 3/4 are the right-docked party menu
+					if ( Mode==1 || Mode==2 ) lpCursorPos->x -= dsHudCenterX();
 				}
 			}
 

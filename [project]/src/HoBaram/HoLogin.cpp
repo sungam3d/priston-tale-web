@@ -1,4 +1,4 @@
-﻿#include "..\\sinbaram\\SinLinkHeader.h"
+#include "..\\sinbaram\\SinLinkHeader.h"
 #include "..\\HoBaram\\HoLinkHeader.h"
 #include "..\\HoBaram\\HoTextFile.h"
 #include "..\\HoBaram\\HoMinMax.h"
@@ -713,6 +713,12 @@ int HoLogin::Init()
 	
  	m_ScreenHalf = smScreenWidth/2;
 	return TRUE;
+}
+
+// widescreen.md: the game size changed while running (Winmain.cpp PtWeb_PollDisplay)
+void HoLogin::Relayout()
+{
+	m_ScreenHalf = smScreenWidth/2;
 }
 
 extern int MatEachBox;

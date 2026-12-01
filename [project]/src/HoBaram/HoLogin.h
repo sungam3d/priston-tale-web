@@ -1,4 +1,4 @@
-﻿
+
 #define CHARACTER_USER_MAX			6		// sPLAY_CHAR_MAX (record.h): characters per account
 #define CHARACTER_JOB_MAX			6		// classes per race on the job screen: Tempskron 6 (with the Assassin and the Martial Artist), Morion 5 (with the Shaman)
 
@@ -217,6 +217,7 @@ private:
 public:
 	int		Load();		//초기화 캐릭터 선택
 	int		Init();
+	void	Relayout();			// widescreen.md: the game size changed while running
 	int		Close();	//종료 캐릭터 선택
 	int		Main();		//메인함수 캐릭터 선택
 	int		Draw();		//그리기 함수 캐릭터 선택

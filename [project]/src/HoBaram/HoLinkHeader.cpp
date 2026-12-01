@@ -22,7 +22,14 @@ int WorkMode = OPENING_MODE;
 int CursorShowFlag = TRUE;
 int LoginEndFlag = FALSE;
 
-//int MatHoCursorDefault; 
+// widescreen.md: the game size changed while running (Winmain.cpp PtWeb_PollDisplay)
+void HoRelayoutForScreen()
+{
+	if ( lpOpening ) lpOpening->Relayout();
+	if ( lpLogin ) lpLogin->Relayout();
+}
+
+//int MatHoCursorDefault;
 void HoReLoad()
 {
 	if(lpLogin != NULL && WorkMode == LOGIN_MODE)

@@ -314,7 +314,7 @@ void PtGfx_WeatherDraw( const PtWeatherScene *s )
 	PtGfx_ScissorToViewport();
 	if ( s->ClipHalfH>0 && s->ClipHalfH<s->CenterY ) {			// the engine's own top/bottom clipping
 		glEnable( GL_SCISSOR_TEST );
-		glScissor( 0, (int)( s->CenterY - s->ClipHalfH ), rt->Width(), (int)( 2*s->ClipHalfH ) );
+		PtGfx_Scissor( 0, (int)( s->CenterY - s->ClipHalfH ), rt->Width(), (int)( 2*s->ClipHalfH ) );
 	}
 	glDisable( GL_CULL_FACE );
 	glEnable( GL_DEPTH_TEST );
@@ -360,7 +360,7 @@ void PtGfx_SkyLights( const PtWeatherScene *s, const PtSkyLight *sun, const PtSk
 	PtGfx_ScissorToViewport();
 	if ( s->ClipHalfH>0 && s->ClipHalfH<s->CenterY ) {
 		glEnable( GL_SCISSOR_TEST );
-		glScissor( 0, (int)( s->CenterY - s->ClipHalfH ), rt->Width(), (int)( 2*s->ClipHalfH ) );
+		PtGfx_Scissor( 0, (int)( s->CenterY - s->ClipHalfH ), rt->Width(), (int)( 2*s->ClipHalfH ) );
 	}
 	glDisable( GL_CULL_FACE );
 	glDisable( GL_DEPTH_TEST );						// on the sky: whatever is drawn later covers it
