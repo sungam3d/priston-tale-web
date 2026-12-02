@@ -2666,6 +2666,83 @@ cnt++;
 	sField[cnt].AddStageObject( "SeaA\\sea_ani10.ASE" );
 	cnt++;
 
+	//////////////////////// newer client's fields (fields.md) ////////////////////////
+	// Maps of a newer client (KPT 3.39) that this game did not have, added with
+	// web\add_new_fields.py; their monsters come from web\make_new_monsters.py. Each sits at
+	// its own place in the world (Oblivion moved, as it overlapped Lost Temple and Ruin 3).
+	// No gate leads in yet: /field <number>. No field level limit (the server would kick
+	// lower characters out); the intended levels are in fields.md.
+	int NewFieldFirst = cnt;
+
+	sField[cnt].SetName( "HeartOfFire\\HeartOfFire.ASE" , "HeartOfFire" );		//77 Heart of Fire (126-132)
+	sField[cnt].State			= FIELD_STATE_DUNGEON;
+	sField[cnt].BackMusicCode	= BGM_CODE_DUNGEON;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( 28397 , -74529 );
+	sField[cnt].AddStartPoint( 28397 , -74529 );
+	cnt++;
+
+	sField[cnt].SetName( "CrystalNest\\CrystalNest.ASE" , "CrystalNest" );		//78 Crystal Nest (129-135)
+	sField[cnt].State			= FIELD_STATE_DUNGEON;
+	sField[cnt].BackMusicCode	= BGM_CODE_DUNGEON;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( 37150 , -95795 );
+	sField[cnt].AddStartPoint( 37150 , -95795 );
+	cnt++;
+
+	sField[cnt].SetName( "LandofNurwn\\LandofNurwn.ASE" , "LandofNurwn" );		//79 Land of Nurn (134-140)
+	sField[cnt].State			= FIELD_STATE_FOREST;
+	sField[cnt].BackImageCode[0]= FIELD_BACKIMAGE_DAY;
+	sField[cnt].BackImageCode[1]= FIELD_BACKIMAGE_GLOWDAY;
+	sField[cnt].BackImageCode[2]= FIELD_BACKIMAGE_NIGHT;
+	sField[cnt].BackMusicCode	= BGM_CODE_FOREST;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( -12002 , -87433 );
+	sField[cnt].AddStartPoint( -12002 , -87433 );
+	cnt++;
+
+	sField[cnt].SetName( "Oblivion\\Oblivion.ASE" , "oblivion" );				//80 Beach of Oblivion (139-145), moved +131072 z
+	sField[cnt].State			= FIELD_STATE_FOREST;
+	sField[cnt].BackImageCode[0]= FIELD_BACKIMAGE_DAY;
+	sField[cnt].BackImageCode[1]= FIELD_BACKIMAGE_GLOWDAY;
+	sField[cnt].BackImageCode[2]= FIELD_BACKIMAGE_NIGHT;
+	sField[cnt].BackMusicCode	= BGM_CODE_DESERT;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( -10244 , 152957 );
+	sField[cnt].AddStartPoint( -10244 , 152957 );
+	cnt++;
+
+	sField[cnt].SetName( "SeaA\\Stemple.ASE" , "Stemple" );						//81 Temple of Abyss (122-130)
+	sField[cnt].State			= FIELD_STATE_DUNGEON;
+	sField[cnt].BackMusicCode	= BGM_CODE_DUNGEON;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( -32660 , 22038 );
+	sField[cnt].AddStartPoint( -32660 , 22038 );
+	cnt++;
+
+	sField[cnt].SetName( "endless\\endless_4.ASE" , "endless_4" );				//82 Endless Tower 4
+	sField[cnt].State			= FIELD_STATE_DUNGEON;
+	sField[cnt].BackMusicCode	= BGM_CODE_DUNGEON;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( 16965 , -51500 );
+	sField[cnt].AddStartPoint( 16965 , -51500 );
+	cnt++;
+
+	sField[cnt].SetName( "R_Ground\\R_Ground.ASE" , "R_Ground" );				//83 Rival Ground (no monsters)
+	sField[cnt].State			= FIELD_STATE_FOREST;
+	sField[cnt].BackImageCode[0]= FIELD_BACKIMAGE_DAY;
+	sField[cnt].BackImageCode[1]= FIELD_BACKIMAGE_GLOWDAY;
+	sField[cnt].BackImageCode[2]= FIELD_BACKIMAGE_NIGHT;
+	sField[cnt].BackMusicCode	= BGM_CODE_FOREST;
+	sField[cnt].ServerCode		= PLAY_SERVER_CODE_EXTEND;
+	sField[cnt].SetCenterPos( 44958 , -23980 );
+	sField[cnt].AddStartPoint( 44958 , -23980 );
+	cnt++;
+
+#ifdef PT_WEB
+	printf( "[field] newer client's fields are %d..%d\n", NewFieldFirst, cnt-1 );
+#endif
+
 	{
 		sFIELD *lpDesert3 = FindFieldByStage( "De-3.ase" );
 		sFIELD *lpLost = FindFieldByStage( "lostisland.ASE" );

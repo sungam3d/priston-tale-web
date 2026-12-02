@@ -1,0 +1,19 @@
+//몬스터 출현 비율
+//Temple of Abyss (122-130) - fields.md
+
+*최대동시출현수		200
+//출현간격 범위 9-1 1차이당 2배씩 빨라짐
+*출현간격		5	5
+*출현수			2
+
+//		몬스터 이름          출현빈도
+*출연자		"Injured Dey"		16
+*출연자		"Injured Koon"		16
+*출연자		"Insane Crios"		15
+*출연자		"Broken Arhdyra"		15
+*출연자		"Injured Sathla"		14
+*출연자		"Insane Faugn"		12
+*출연자		"Insane Witch Lord"		12
+
+//		몬스터 이름             대동몬스터 이름		대동몬스터출현수	출현시간
+*출연자두목	"미드란다"		"Insane Witch Lord"		2		1 7 13 19

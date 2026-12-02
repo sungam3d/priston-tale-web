@@ -1,0 +1,61 @@
+//Aragonian - level 135. Made for the new fields (fields.md): stats scaled from Midranda.
+*모델크기		1
+*보스
+*속성			적
+*모양파일		"char\monster\Aragonian\Aragonian.ini"
+
+*이름			"Aragonian"
+*Name			"Aragonian"
+
+*레벨			135
+*활동시간		제한없음
+*조직			1 1
+*지능			9
+*품성			Evil
+*시야			450
+
+*생명력			30000
+
+*기술공격률		50
+*기술공격거리		70
+*기술공격범위		400
+*기술공격력		2000	2300
+*공격력			1800	2100
+
+*흡수율			97
+*블럭율			44
+*스턴율			25
+*방어력			2400
+*공격속도		9
+*명중력			3300
+*특수공격률		50
+
+*크기			대형
+*공격범위		450
+
+*생체			80
+*번개			90
+*얼음			100
+*불			40
+*독			80
+*매직			50
+
+*몬스터종족		디먼
+*이동속도		5
+*이동타입		0
+
+*물약보유수		18
+*물약보유률		100
+
+*경험치			7346640
+
+*아이템카운터		6
+*아이템 	120		os109 os110 os111 os112 os113 os114 se101 se101 se105 se105 se105 se105 se105
+*아이템 	100		os115 os116 os117 se101 se101 se101 se101 se105 se105 se105 se105 se105
+*아이템 	200		da228 da128 dg125 db125 ds125 oa225 wa127 wh128 wc126 wm128 wp127 ws128 ws230 wt127 wd126 wv126 wn126 oa124 or124 oa123 or123
+*아이템 	100		da229 da129 dg126 db126 ds126 oa226 wa128 wh129 wc127 wm129 wp128 ws129 ws231 wt128 wd127 wv127 wn127 oa125 or125 ec105
+*아이템 	10		da301 da401 dg127 db127 ds127 oa227 wa129 wh130 wc128 wm130 wp129 ws130 ws232 wt129 wd128 wv128 wn128 oa126 or126
+*아이템 	5		da302 da402 dg128 db128 ds127 oa228 wa130 wh131 wc129 wm131 wp130 ws131 ws233 wt130 wd129 wv129 wn129 oa129 or129
+*아이템 	700		pr503 pr506 pr509 pr512 pr515 pr503 pr506 pr509 pr512 pr515 sp266 sp266 sp266 sp266 sp266 sp266 sp266 sp266 sp266 sp266
+*아이템 	100		pr503 pr506 pr509 pr512 pr515 pr503 pr506 pr509 pr512 pr515 pr503 pr506 pr509 pr512 pr515 pr503 pr506 pr509 pr512 pr515
+*아이템  50		sp261 sp262 sp263 sp264 sp265 sp266 sp261 sp262 sp263 sp264 sp265 sp266

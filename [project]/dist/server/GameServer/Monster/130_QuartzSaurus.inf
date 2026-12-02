@@ -1,0 +1,64 @@
+//Quartz Saurus - level 130. Made for the new fields (fields.md): stats scaled from Sathla.
+*모델크기		1
+*속성			적
+*모양파일		"char\monster\QuartzSaurus\QuartzSaurus.ini"
+
+*이름			"Quartz Saurus"
+*Name			"Quartz Saurus"
+
+*레벨			130
+*활동시간		제한없음
+*조직			1 1
+*지능			9
+*품성			Evil
+*시야			450
+
+*생명력			30000
+
+*기술공격률		45
+*기술공격거리		350
+*기술공격범위		200
+*기술공격력		1150	1250
+*공격력			1100	1200
+
+*흡수율			91
+*블럭율			46
+*스턴율			31
+*방어력			2640
+*공격속도		9
+*명중력			3160
+*특수공격률		45
+
+*크기			중대형
+*공격범위		150
+
+*생체			80
+*번개			90
+*얼음			100
+*불			40
+*독			80
+*매직			5
+
+*몬스터종족		디먼
+*이동속도		4
+*이동타입		0
+
+*물약보유수	3
+*물약보유률		100
+
+*경험치			4539261
+
+*아이템카운터		1
+*아이템 	22973	없음
+*아이템 	11000	돈 30000	35000
+*아이템 	8414	ps104 ps104 ps104 pm104
+*아이템 	1500	os109 os110 os111 gp144 fo112 fo113 ec105 ec106 ec107 ec105 ec106 ec107
+*아이템 	1000	os112 gp144 fo110 gp135 gp136 gp137 ec105 ec106 ec107
+*아이템 	1000	fo131 gp141 fo131 gp141
+*아이템 	1200	os113 os114 se101 ec105 ec106 ec107
+*아이템 	1000	os115 os116 os117 se101 se105 ec105 ec106 ec107 ec105 ec106 ec107 ec105 ec106 ec107
+*아이템 	200		da228 da128 dg125 db125 ds125 oa225 wa127 wh128 wc126 wm128 wp127 ws128 ws230 wt127 wd126 wv126 wn126 oa124 or124 oa123 or123
+*아이템 	20		da229 da129 dg126 db126 ds126 oa226 wa128 wh129 wc127 wm129 wp128 ws129 ws231 wt128 wd127 wv127 wn127 oa125 or125
+*아이템 	5		da301 da401 dg127 db127 ds127 oa227 wa129 wh130 wc128 wm130 wp129 ws130 ws232 wt129 wd128 wv128 wn128 oa126 or126
+*아이템 	300		pr503 pr506 pr509 pr512 pr515 pr503 pr506 pr509 pr512 pr515 sp266 sp266 sp266 sp266 sp266 sp266 sp266 sp266 sp266 sp266
+*아이템  50		sp261 sp262 sp263 sp264 sp265 sp266

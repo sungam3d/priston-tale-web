@@ -1,0 +1,19 @@
+//몬스터 출현 비율
+//Heart of Fire (126-132) - fields.md
+
+*최대동시출현수		200
+//출현간격 범위 9-1 1차이당 2배씩 빨라짐
+*출현간격		5	5
+*출현수			2
+
+//		몬스터 이름          출현빈도
+*출연자		"Igniculus"		16
+*출연자		"Lava Armor"		16
+*출연자		"Lava Archer"		15
+*출연자		"Insec"		15
+*출연자		"Lava Golem"		14
+*출연자		"Lava Giant"		12
+*출연자		"Flamo"		12
+
+//		몬스터 이름             대동몬스터 이름		대동몬스터출현수	출현시간
+*출연자두목	"Flame Maiden"		"Lava Golem"		2		0 6 12 18
