@@ -5323,8 +5323,23 @@ int cINVENTORY::SetItemToChar(int CheckHackFlag)
 				else
 					sinWeaponSpeed +=InvenItem[i].sItemInfo.Attack_Speed;
 
-				sinShooting_Range +=InvenItem[i].sItemInfo.Shooting_Range;
-				sinSight      += InvenItem[i].sItemInfo.Sight;
+				{
+					// The newest ranged weapons (Degney, Titoum, Ibuki, Anima: WM136-139, WN134-137,
+					// WS136-139, WT135-138) came without a range in their item files, so ones already
+					// made carry 0: a Priestess with a Titoum Staff walked up to the monster and never
+					// cast. A ranged weapon with no range gets its kind's top-tier range.
+					int range = InvenItem[i].sItemInfo.Shooting_Range;
+					if ( !range ) {
+						switch ( InvenItem[i].sItemInfo.CODE&sinITEM_MASK2 ) {
+						case sinWM1: case sinWN1:
+							range = 240; break;
+						case sinWT1: case sinWS1:		// javelins, bows (swords are sinWS2)
+							range = 260; break;
+						}
+					}
+					sinShooting_Range += range;
+				}
+				sinSight     += InvenItem[i].sItemInfo.Sight;
 				sinfRegenLife += InvenItem[i].sItemInfo.fLife_Regen;
 				sinfRegenMana += InvenItem[i].sItemInfo.fMana_Regen;
 				sinfRegenStamina += InvenItem[i].sItemInfo.fStamina_Regen;

@@ -29,6 +29,17 @@ and where their monsters come from. Add every change to a field or its spawns he
 
 ## Change log
 
+### 2026-12-02 (evening): server crash on the dense new maps
+
+server.exe crashed twice after the new fields went live. The watchdog restarted it at 20:15 and at 20:37.
+
+The dump shows the crash in `smSTAGE3D::CheckNextMove` (`smLib3d\smStage3d.cpp`), on the path that moves monsters. That function asks `MakeAreaFaceList` for the map faces near the character. The faces went into a fixed list of 1000 entries (`SMSFACE_MAX`), and nothing checked the size. The newer maps are far more detailed than the old ones, so a 2×2-cell area can hold more than 1000 faces. The list then ran past its end, and entry 1000 was a garbage pointer.
+
+**Fix:** the list now holds 16384 entries, and filling it stops at the end instead of overrunning. This is in both server.exe and game.wasm, since the browser client runs the same code when the player walks.
+
+- Live: server.exe (restarted 20:44 via server_stop.bat / server_start.bat), and game.wasm build `0e0c3a30e5de`.
+- Backup: `dist\server\backup\facelist-2026-12-02` holds the old server.exe, game.js, game.wasm, version.txt and the crash dump.
+
 ### 2026-12-02: seven maps from the newer client (fields 77-83)
 
 Source: the Field folder of the KPT 3.39.1 test client

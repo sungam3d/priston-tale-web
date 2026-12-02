@@ -2614,6 +2614,29 @@ struct smMOTIONINFO {
 		}
 	}
 
+	// A weapon no clip of this state lists (e.g. newer polearms in some classes' running
+	// clips): the clips of the nearest weapon of the same kind (same sinITEM_MASK2), so
+	// it is held the same way every time - not a clip of any weapon, picked at random
+	if ( FindCnt2==0 && dwActItemCode && (dwActItemCode&sinITEM_MASK2)!=sinWN1 ) {
+		int BestDist = 0x7FFFFFFF;
+		int ActNum = (int)(dwActItemCode&sinITEM_MASK3);
+		for( cnt=0;cnt<FindCnt;cnt++) {
+			itcnt = lpMotionInfo->MotionInfo[ FoundNum[cnt] ].ItemCodeCount;
+			if ( itcnt>MOTION_TOOL_MAX/2 ) itcnt = MOTION_TOOL_MAX/2;
+			int ClipDist = 0x7FFFFFFF;
+			for ( cnt2=0;cnt2<itcnt;cnt2++) {
+				int idx = lpMotionInfo->MotionInfo[ FoundNum[cnt] ].ItemCodeList[cnt2];
+				if ( idx<0 || idx>=MAX_ITEM ) continue;
+				if ( (sItem[idx].CODE&sinITEM_MASK2)!=(dwActItemCode&sinITEM_MASK2) ) continue;
+				int d = abs( (int)(sItem[idx].CODE&sinITEM_MASK3) - ActNum );
+				if ( d<ClipDist ) ClipDist = d;
+			}
+			if ( ClipDist==0x7FFFFFFF ) continue;
+			if ( ClipDist<BestDist ) { BestDist = ClipDist; FindCnt2 = 0; }
+			if ( ClipDist==BestDist ) FoundNum2[ FindCnt2++ ] = FoundNum[cnt];
+		}
+	}
+
 	if ( FindCnt2==0 ) {
 		if ( FindCnt==1 )
 			ChangeMotion( FoundNum[0] , AnimDispMode );

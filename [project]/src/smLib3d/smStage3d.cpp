@@ -6,7 +6,10 @@
 #endif
 
 
-#define SMSFACE_MAX		1000
+// The faces near a point (MakeAreaFaceList). Was 1000, unchecked: the newer, denser maps
+// (fields 77-83) put more than that in a 2x2 cell area, the list ran past its end and the
+// server crashed in CheckNextMove (2026-12-02). Now bigger, and filling stops at the end.
+#define SMSFACE_MAX		16384
 
 //임시 페이스 목록 저장 장소
 smSTAGE_FACE *smFaceList[ SMSFACE_MAX ];
@@ -1575,8 +1578,10 @@ int smSTAGE3D::MakeAreaFaceList( int x,int z, int width, int height , int top , 
 						y1 = Vertex[face->Vertex[0]].y;
 						y2 = Vertex[face->Vertex[1]].y;
 						y3 = Vertex[face->Vertex[2]].y;
-						if ( (y1<top && y1>bottom) || (y2<top && y2>bottom) || (y3<top && y3>bottom) )
+						if ( (y1<top && y1>bottom) || (y2<top && y2>bottom) || (y3<top && y3>bottom) ) {
+							if ( smFaceListCnt>=SMSFACE_MAX ) return smFaceListCnt;
 							smFaceList[ smFaceListCnt ++] = face;
+						}
 					}
 				}
 			}

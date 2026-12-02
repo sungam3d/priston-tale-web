@@ -1087,6 +1087,16 @@ int smModelDecode( char *iniFile , smMODELINFO *Info )
 		if( szFile[0] )
 		{
 			lpFile = smFindFile( szFile , szFileExt , &dwFileLen );
+#ifdef PT_WEB
+			// The class motion tables (char\tmABCD\M?Bip.in) must come from their text: the
+			// compiled .inx beside them names weapons by the v3215 client's item table, so the
+			// held weapon matched the wrong clips (a different hold on every move). smFindFile
+			// cannot tell which is newer here: files not fetched yet all get the same date.
+			{
+				int n = lstrlen( szFile );
+				if ( n>=6 && lstrcmpi( szFile+n-6, "bip.in" )==0 ) lpFile = NULL;
+			}
+#endif
 			if( lpFile && ( dwFileLen == sizeof(smMODELINFO) || dwFileLen == SMMODELINFO_OLD_SIZE ) )
 			{
 				fp = fopen( lpFile, "rb" );
