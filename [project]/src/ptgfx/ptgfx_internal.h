@@ -4,6 +4,7 @@
 #include "ptgfx.h"
 #include "ptgfx_stubs.h"
 #include "ptgl.h"
+#include "../ptplatform/ptperf.h"		// PTPERF_* (nothing outside the browser build; the Windows build needs the names)
 
 //////////////////////////////////////////////////////////////////////////////
 // DirectDraw pixel format (any 16/24/32-bit RGB(A) layout) <-> RGBA8
@@ -151,7 +152,7 @@ struct PtGLState {
 
 	// 2D program: textured screen-space quad (blits, text overlay)
 	GLuint		Prog2D;
-	GLint		u2D_Screen, u2D_Tex, u2D_Keyed, u2D_Opaque, u2D_Sharp;
+	GLint		u2D_Screen, u2D_Tex, u2D_Keyed, u2D_Opaque, u2D_Sharp, u2D_Box;
 	GLuint		VAO, VBO;
 
 	// text overlay for GetDC on the back buffer

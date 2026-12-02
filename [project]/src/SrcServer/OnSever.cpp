@@ -45,6 +45,8 @@
 
 #include "..\\damage.h"
 
+#include "..\\ClanInGame.h"			// in-game clans (no clan website / SQL)
+
 //#define	_BELLATRA_OLD_VERSION
 //#define	_BELLATRA_OLD_VERSION_NOMOEY
 
@@ -18767,6 +18769,9 @@ int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 
 	rsRECORD_DBASE *lpRecordBase;
 
+	// in-game clans: /clan owner|vice|member Name, /clan list (ClanInGame.cpp)
+	if ( rsClanWeb_Command( lpPlayInfo , szChatCommand ) ) return TRUE;
+
 	//파티 신청
 	len = rsCompString( "/TRADE>" , szChatCommand );
 	if ( len ) {
@@ -25763,6 +25768,21 @@ pRetry:
 			rsClanUpdate( lpPlayInfo ,(TRANS_CLAN_COMMAND_USER *)SockInfo->Buff );
 			break;
 
+		case smTRANSCODE_CLAN_WEBREQ:
+			// in-game clans: a clan menu request (the old clan page's URL), ClanInGame.cpp
+			rsClanWeb_Request( lpPlayInfo , (TRANS_CLAN_WEB *)SockInfo->Buff );
+			break;
+
+		case smTRANSCODE_CLAN_MARKUP:
+			// in-game clans: a new clan mark, ClanInGame.cpp
+			rsClanWeb_RecvMark( lpPlayInfo , (TRANS_CLAN_MARK *)SockInfo->Buff );
+			break;
+
+		case smTRANSCODE_CLAN_UIREQ:
+			// in-game clans: the clan window on the page (web\clan.js), ClanInGame.cpp
+			rsClanWeb_UiRequest( lpPlayInfo , (TRANS_CLAN_WEB *)SockInfo->Buff );
+			break;
+
 		case smTRANSCODE_DEAD_USER:
 			//플레이어 죽음
 			//모든 스킬취소
@@ -27040,6 +27060,8 @@ static LONG APIENTRY WndProc(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
 			}
 
 			srPlayMain();
+
+			rsClanWeb_Tick();		// in-game clans: removes clans under *CLAN_MIN_COUNT too long (once a minute)
 
 			if ( (dwTimeCounter&0x1FF)==0 ) {			//  16 초 마다
 				//이상 있는 쓰레드를 찾아 처리 한다

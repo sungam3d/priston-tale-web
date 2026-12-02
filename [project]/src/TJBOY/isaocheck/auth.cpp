@@ -446,7 +446,13 @@ DWORD WINAPI AUTH_MainLoop(void* pVoid)
 
 			thr->state=FLAG_WAIT;
 			//EnterCriticalSection(&g_cs);
-            SuspendThread( (void *)thr->thrHandle );    //WAIT값이 들어오면 자동중지시킴.
+			// Wait until Resume() sets FLAG_EXEC. It used to SuspendThread itself and rely on
+			// Resume()'s ResumeThread, but a ResumeThread that came just before the
+			// SuspendThread was lost: the thread then slept for good (Resume() returns early
+			// once the flag says EXEC), and every clan request after that went unanswered
+			// (in-game clans, clan.md). Looking at the flag can't miss a wake-up.
+			while ( thr->flag==FLAG_WAIT ) Sleep( 10 );
+			//SuspendThread( (void *)thr->thrHandle );    //WAIT값이 들어오면 자동중지시킴.
 														//재개는 쓰레드 밖에서 해줌.
 			//LeaveCriticalSection(&g_cs);
 
@@ -3858,6 +3864,12 @@ void web_DB_ip_port_init(char *ip0, int port0, char *ip1, int port1,int ticket)
 #else
 	nClanTicket = ticket;
 #endif
+
+	// in-game clans (ClanInGame.cpp): the server's clan "server" is itself
+	extern int g_ClanInGame;
+	void ClanWeb_SetTexts();
+	g_ClanInGame = ( lstrcmpi( ip0 , "ingame" )==0 );
+	if ( g_ClanInGame ) ClanWeb_SetTexts();
 }
 
 //winmain.cpp에서 셋팅됨.

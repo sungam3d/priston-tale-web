@@ -77,7 +77,9 @@ If you put the folder outside `C:\inetpub`, give **IIS_IUSRS** Read access to it
 ### 4. Start the game server
 
 Double-click `C:\inetpub\priston\[project]\dist\server\server.exe` and leave its window open.
-Give it **1–2 minutes** to load the world. Closing the window shuts the world down and saves everyone.
+Give it **1–2 minutes** to load the world. To shut the world down, use the window's menu **Quit**, or run
+`server_stop.bat` in the same folder: both save everyone first. Closing the window (the X) does *not* stop
+the server: it only hides it to its tray icon (double-click the icon to show it again).
 
 Port 10007 is only used inside your PC. **Don't** open it in your firewall or router.
 
@@ -99,11 +101,13 @@ Friends can now play at `https://play.example.com/`.
 
 ### Optional: keep the server running
 
-To start server.exe with Windows and restart it if it ever stops, run this once in an admin PowerShell in the server folder:
+To start server.exe when you sign in and restart it within 10 seconds if it ever stops, run this once in an admin PowerShell in the server folder:
 
 ```
 powershell -ExecutionPolicy Bypass -File .\install_autostart.ps1
 ```
+
+A watchdog (`server_watchdog.ps1`) then keeps exactly one server running, and a second copy started by hand is closed. To restart the world (after changing `server.ini`, say), run `server_restart.bat`. To stop it for good, run `server_stop.bat`, and `server_start.bat` to start it again. All of them quit the server with its menu's Quit, which saves everyone (`server_quit.ps1`).
 
 ---
 
@@ -112,6 +116,9 @@ powershell -ExecutionPolicy Bypass -File .\install_autostart.ps1
 - **Back up** `[project]\dist\server\DataServer`. It holds every account and character.
 - **Forgotten password:** delete `DataServer\password\<ID>.pw`. The next login sets a new one.
 - **Rates and settings:** edit `[project]\dist\server\server.ini`, then restart server.exe.
+- **Clans** are made and run in game, with no clan website or database. Cost, level and how many owners,
+  vice leaders and members a clan may have are the `*CLAN_...` lines in `server.ini`. Clans are saved in
+  `DataServer\Clan\`. Details: [clan.md](clan.md).
 - **Changed game files?** Players' browsers keep their copies until the file list changes, so rebuild it:
   `python [project]\src\web\make_manifest.py data data_manifest.txt`
 

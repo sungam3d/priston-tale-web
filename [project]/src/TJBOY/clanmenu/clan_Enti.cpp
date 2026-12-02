@@ -21,6 +21,18 @@
 
 #include "..\\isaocheck\\auth.h"
 #include "..\\isaocheck\\isaocheck.h"
+#include "..\\..\\ClanInGame.h"		// in-game clans: g_ClanMakeLevel
+
+// Are both cached clan mark files there (32x32 and 16x16)? Closes the two handles. The old test
+// was (fp!=NULL)&&(fp2!=NULL), but CreateFile fails with INVALID_HANDLE_VALUE, not NULL: the
+// client always thought it had the mark, never fetched it, and the mark box stayed black.
+static BOOL ClanMarkFilesOk( HANDLE fp, HANDLE fp2 )
+{
+	BOOL bOk = ( fp!=INVALID_HANDLE_VALUE && fp!=NULL && fp2!=INVALID_HANDLE_VALUE && fp2!=NULL );
+	if ( fp!=INVALID_HANDLE_VALUE && fp!=NULL ) CloseHandle( fp );
+	if ( fp2!=INVALID_HANDLE_VALUE && fp2!=NULL ) CloseHandle( fp2 );
+	return bOk;
+}
 
 extern char szConnServerName[16];	
 
@@ -926,7 +938,7 @@ void CLANEntity::Main()
 				//C_menuN = CLAN_MAKE_is;
 				//C_menuN = CLAN_isCheckClanJang;
 #ifdef USE_PROSTONTALE		//=========== 프리스턴소스인경우
-				if(sinChar->Level<CLAN_MAKELEVEL)
+				if(sinChar->Level<g_ClanMakeLevel)		// was CLAN_MAKELEVEL (40); the server's *CLAN_MAKE_LEVEL
 				{
 					C_menuN = CLAN_NOLEVEL;
 					menuInit(C_menuN);
@@ -995,7 +1007,7 @@ void CLANEntity::Main()
                         NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL , NULL );
 				
 				//if((fp>0)&&(fp2>0))
-				if((fp!=NULL)&&(fp2!=NULL))
+				if(ClanMarkFilesOk(fp,fp2))			// was (fp!=NULL)&&(fp2!=NULL): always true
 				{
 					#ifdef  USE_PROSTONTALE
 					if(cldata.hClanMark == NULL)					
@@ -1082,7 +1094,7 @@ void CLANEntity::Main()
                         NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL , NULL );
 				
 				//if((fp>0)&&(fp2>0))
-				if((fp!=NULL)&&(fp2!=NULL))
+				if(ClanMarkFilesOk(fp,fp2))			// was (fp!=NULL)&&(fp2!=NULL): always true
 				{
 					#ifdef  USE_PROSTONTALE
 					if(cldata.hClanMark == NULL)					
@@ -1195,7 +1207,7 @@ void CLANEntity::Main()
                         NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL , NULL );
 				
 				//if((fp>0)&&(fp2>0))
-				if((fp!=NULL)&&(fp2!=NULL))
+				if(ClanMarkFilesOk(fp,fp2))			// was (fp!=NULL)&&(fp2!=NULL): always true
 				{
 					#ifdef  USE_PROSTONTALE
 					if(cldata.hClanMark == NULL)					
@@ -2237,9 +2249,10 @@ void ParsingIsClanMember(char* data,int myposition)
 			cldata.isSubChip[0] = '0';
 		}
 
+		ClanWeb_ParseRules(data);		// in-game clans: members a clan needs to stay, days to get them
 		chk_readStrBuf("CName=", data, cldata.name);
-		
-		chk_readStrBuf("CNote=", data, cldata.explanation);	
+
+		chk_readStrBuf("CNote=", data, cldata.explanation);
 		cBaseMenu.CheckClanExp(cldata.explanation);
 
 		ZeroMemory(cldata.SubChip,sizeof(cldata.SubChip));
@@ -2292,6 +2305,15 @@ void CLANEntity::ParsingMakeClanMoney(char* data,int* money)
 	ZeroMemory(szMoney,sizeof(szMoney));
 	chk_readStrBuf("CMoney=", data, szMoney);
 	*money = atoi(szMoney);
+
+	// in-game clans (ClanInGame.cpp): the server also says the level needed (*CLAN_MAKE_LEVEL)
+	char szLevel[32];
+	ZeroMemory(szLevel,sizeof(szLevel));
+	if(chk_readStrBuf("CLevel=", data, szLevel)==1 && atoi(szLevel)>0) {
+		g_ClanMakeLevel = atoi(szLevel);
+		ClanWeb_SetTexts();			// "You need level N" with the server's level
+	}
+	ClanWeb_ParseRules(data);		// members a clan needs to stay, and the days to get them
 }
 
 void CLANEntity::ParsingIsClanMember(char* data)
@@ -2306,6 +2328,7 @@ void CLANEntity::ParsingIsClanMember(char* data)
 	float fLastday;
 
 		
+	ClanWeb_ParseRules(data);		// in-game clans: members a clan needs to stay, days to get them
 	chk_readStrBuf("CName=", data, cldata.name);
 	ParsingData("CNote=", data, cldata.explanation);
 	CheckClanExp(cldata.explanation);
@@ -2455,9 +2478,13 @@ void CLANEntity::ParsigClanWon(char* data)
 	int nPos,nClanWonlen;
 	int k = 0;
 	ZeroMemory(szTemp,sizeof(szTemp));
-	memcpy(szTemp,data,strlen(data));
+	// at most what szTemp holds (it copied the whole reply, however long)
 	datastrlen = lstrlen(data);
+	if(datastrlen > (int)sizeof(szTemp)-1) datastrlen = sizeof(szTemp)-1;
+	memcpy(szTemp,data,datastrlen);
+	ClanWeb_ParseVices(data);		// in-game clans: which members are vice leaders (Sub Chief list)
 	pBuf = strstr(szTemp,"CMem");
+	if(pBuf == NULL) { nClanWon_Num = 0; ZeroMemory(cldata.clanWon,sizeof(cldata.clanWon)); cldata.nTotalClanWonCount = 0; return; }
 	nPos = pBuf - szTemp;
 	nClanWonlen = datastrlen - nPos;
 	k = nPos+5;

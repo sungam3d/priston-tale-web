@@ -2272,6 +2272,37 @@ int SetServerConfig( char *decode , char *lpPoint )
 		flag++;
 	}
 
+	// In-game clans (ClanInGame.cpp): no clan website or SQL. Defaults in smConfigDecode.
+	if ( !flag && lstrcmpi( decode , "*CLAN_INGAME" )==0 ) {
+		rsServerConfig.ClanInGame = TRUE;
+		flag++;
+	}
+	if ( !flag && lstrcmpi( decode , "*CLAN_MARK_VICE" )==0 ) {
+		rsServerConfig.ClanMarkVice = TRUE;
+		flag++;
+	}
+	{
+		static const struct { const char *szKey; int *lpValue; int Min; } ClanKeys[] = {
+			{ "*CLAN_MAKE_MONEY"	, &rsServerConfig.ClanMakeMoney		, 0 },
+			{ "*CLAN_MAKE_LEVEL"	, &rsServerConfig.ClanMakeLevel		, 1 },
+			{ "*CLAN_MAX_OWNERS"	, &rsServerConfig.ClanMaxOwners		, 1 },
+			{ "*CLAN_MAX_VICES"		, &rsServerConfig.ClanMaxVices		, 0 },
+			{ "*CLAN_MAX_MEMBERS"	, &rsServerConfig.ClanMaxMembers	, 0 },
+			{ "*CLAN_MIN_COUNT"		, &rsServerConfig.ClanMinCount		, 0 },
+			{ "*CLAN_REMOVE_DAYS"	, &rsServerConfig.ClanRemoveDays	, 1 },
+		};
+		for ( int k=0; !flag && k<(int)(sizeof(ClanKeys)/sizeof(ClanKeys[0])); k++ ) {
+			if ( lstrcmpi( decode , ClanKeys[k].szKey )==0 ) {
+				pb=p;p=fileread_GetWord(strBuff,p);if(strBuff[0]==34)p=GetString(strBuff,pb);
+				if ( strBuff[0] ) {
+					*ClanKeys[k].lpValue = atoi( strBuff );
+					if ( *ClanKeys[k].lpValue<ClanKeys[k].Min ) *ClanKeys[k].lpValue = ClanKeys[k].Min;
+				}
+				flag++;
+			}
+		}
+	}
+
 	if ( !flag && ( lstrcmp( decode , "*\267\316\261\327\300\316\261\335\301\366" )==0 ||
 		lstrcmpi( decode , "*DISABLE_LOGIN" )==0 ) ) {
 
@@ -2911,6 +2942,15 @@ smCONFIG *smConfigDecode( char *iniFile  )
 	rsServerConfig.Enable_PKField = -1;
 	rsServerConfig.Enable_PKField_All = 0;
 
+	// In-game clans (ClanInGame.cpp): defaults when server.ini leaves a setting out
+	rsServerConfig.ClanMakeMoney = 500000;
+	rsServerConfig.ClanMakeLevel = 40;
+	rsServerConfig.ClanMaxOwners = 5;
+	rsServerConfig.ClanMaxVices = 5;
+	rsServerConfig.ClanMaxMembers = 0;
+	rsServerConfig.ClanMinCount = 6;		// the original game's rule: 6 members, 10 days
+	rsServerConfig.ClanRemoveDays = 10;
+
 
 	////////////////////////// 디버그 모드 설정 //////////////////////
 
@@ -3280,6 +3320,21 @@ smCONFIG *smConfigDecode( char *iniFile  )
 	}
 
 	fclose(fp);
+
+	// In-game clans: the client only opens its clan menu when the server list names a clan
+	// server, so give it one. Its requests come back to this server (ClanInGame.cpp).
+	if ( rsServerConfig.ClanInGame && !TransServerList.ClanServerCount &&
+		TransServerList.ServerCount<TRANS_SERVER_MAX ) {
+		cnt = TransServerList.ServerCount;
+		lstrcpy( TransServerList.ServerInfo[cnt].szServerName , "Clan" );
+		lstrcpy( TransServerList.ServerInfo[cnt].szServerIp1 , "ingame" );
+		lstrcpy( TransServerList.ServerInfo[cnt].szServerIp2 , "ingame" );
+		lstrcpy( TransServerList.ServerInfo[cnt].szServerIp3 , "ingame" );
+		TransServerList.ServerInfo[cnt].dwServerPort1 = 80;
+		TransServerList.ServerInfo[cnt].dwServerPort2 = 80;
+		TransServerList.ServerInfo[cnt].dwServerPort3 = 80;
+		TransServerList.ClanServerCount = 1;
+	}
 
 #ifdef	_WINMODE_DEBUG
 #ifndef _LANGUAGE_VEITNAM	//윈도우 모드

@@ -186,6 +186,7 @@
     <ClCompile Include="SrcServer\DllServer.cpp" />
     <ClCompile Include="SrcServer\OnSever.cpp" />
     <ClCompile Include="SrcServer\PartySever.cpp" />
+    <ClCompile Include="ClanInGame.cpp" />
     <ClCompile Include="SrcServer\Svr_Damge.cpp" />
     <ClCompile Include="SrcServer\gameSQL.cpp" />
     <ClCompile Include="SrcServer\openlive.cpp" />
@@ -383,6 +384,7 @@
     <ClInclude Include="TJBOY\clanmenu\tjclan.h" />
     <ClInclude Include="TJBOY\clanmenu\tjclanDEF.h" />
     <ClInclude Include="TJBOY\isaocheck\auth.h" />
+    <ClInclude Include="ClanInGame.h" />
     <ClInclude Include="TJBOY\isaocheck\isaocheck.h" />
     <ClInclude Include="TJBOY\park\MICVOL\MicVolume.h" />
     <ClInclude Include="TJBOY\park\ParkPlayer\ParkDXPlayer.h" />

@@ -14,10 +14,11 @@
 #include "weather.h"				// rain, storms, fog, snow
 #endif
 
+#include "ptplatform\\ptperf.h"		// performance overlay (fpsfix.md); PTPERF_* are empty outside the browser
+
 #ifdef PT_WEB
 #include <emscripten.h>
 #include "lang\\pt_lang.h"
-#include "ptplatform\\ptperf.h"		// performance overlay (fpsfix.md)
 extern "C" void PtFs_Preload();
 // Start-up in steps: the time each took into the log, and the browser gets its turn between
 // them - one long stretch without it and Firefox calls the page stuck ("slowing down")
@@ -80,6 +81,7 @@ static void PtWeb_PollOptions()
 #include "tjboy\\clanmenu\\tjclanDEF.h"
 #include "tjboy\\clanmenu\\tjclan.h"
 #include "tjboy\\clanmenu\\cE_CViewClanInfo.h"
+#include "ClanInGame.h"			// in-game clans (no clan website / SQL)
 
 #ifdef _SINBARAM
 #include "sinbaram\\sinlinkheader.h"
@@ -1761,6 +1763,11 @@ LONG APIENTRY WndProc(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
 		case SWM_MDISCONNECT:
 			//메세지 쓰레드에서 대신 끈음
 			((smWINSOCK *)wParam)->CloseSocket();
+			break;
+
+		case SWM_CLANWEB:
+			// in-game clans: the clan menu's worker thread has a request to send (ClanInGame.cpp)
+			ClanWeb_Pump();
 			break;
 
 		//case WM_IME_KEYDOWN:

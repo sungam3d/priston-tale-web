@@ -3812,12 +3812,77 @@ int LoadClanMessage()
 
 
 
-
+	extern int g_ClanInGame;
+	void ClanWeb_SetTexts();
+	if(g_ClanInGame) ClanWeb_SetTexts();
 
 
 	delete[] g_ClanMessage;
 	g_ClanMessage = NULL;
 	return 1;
+}
+
+// In-game clans (ClanInGame.cpp, clan.md): ClanText.msg has the old fixed numbers (500,000 gold,
+// level 50) and "Hand over" as handing the clan to someone else. With in-game clans the cost and
+// level come from server.ini, and "Hand over" makes the member another owner, for free.
+void ClanWeb_SetTexts()
+{
+	extern int g_ClanMakeLevel;
+
+	// drawn with wsprintf( ..., g_ClanMakeMoney )
+	lstrcpy(clanMake2.szMsg,"To form a clan you need\nto pay %d gold.\nDo you wish to continue?");
+	CheckMsgPos(&clanMake2,BOX_MAX_WIDTH,0);
+	lstrcpy(clanMoneyErrorMsg.szMsg,"You need %d gold\nto form a clan.");
+	CheckMsgPos(&clanMoneyErrorMsg,BOX_MAX_WIDTH,0);
+
+	wsprintf(clanNoLevel.szMsg,"You need level %d\nto form a clan.",g_ClanMakeLevel);
+	CheckMsgPos(&clanNoLevel,BOX_MAX_WIDTH,0);
+
+	lstrcpy(LeaveClanConfirm.szMsg,"Make another owner?\nThe member you choose becomes\nan owner of the clan too.\nYou stay an owner. It is free.");
+	CheckMsgPos(&LeaveClanConfirm,BOX_MAX_WIDTH,0);
+	lstrcpy(LeaveClanReConfirm.szMsg,"Make (%s)\nan owner of the clan?\n");
+	CheckMsgPos(&LeaveClanReConfirm,BOX_MAX_WIDTH,0);
+	lstrcpy(LeaveClanSuccess.szMsg,"(%s) is now\nan owner of the clan.\n");
+	CheckMsgPos(&LeaveClanSuccess,BOX_MAX_WIDTH,0);
+
+	lstrcpy(SubChipAppoint.szMsg,"Do you wish to appoint\n(%s) as a vice leader?");
+	CheckMsgPos(&SubChipAppoint,BOX_MAX_WIDTH,0);
+	lstrcpy(SubChipAppointEnd.szMsg,"Appointed as a vice leader.");
+	CheckMsgPos(&SubChipAppointEnd,BOX_MAX_WIDTH,0);
+
+	// Keeping a clan: the server's *CLAN_MIN_COUNT members / *CLAN_REMOVE_DAYS days (the old texts
+	// said 6 and 10 and were too long for the box: the last lines ran under the buttons).
+	// Short lines, 6 at most, so they fit.
+	extern int g_ClanMinCount;
+	extern int g_ClanRemoveDays;
+	int Min = g_ClanMinCount, Days = g_ClanRemoveDays;
+
+	// before making a clan (OK / Cancel); drawn with wsprintf( ..., cldata.name ): no % left in it
+	if(Min > 1)
+		wsprintf(clanMake5.szMsg,"To keep a clan, it needs at\nleast %d members, you included.\nWith fewer, you have %d days\nto recruit them or the clan\nis disbanded.\nDo you wish to continue?",Min,Days);
+	else
+		lstrcpy(clanMake5.szMsg,"A clan can have any number\nof members.\nDo you wish to continue?");
+	CheckMsgPos(&clanMake5,BOX_MAX_WIDTH,0);
+
+	// after making it (the old text: "limited to 15 persons", "level 40")
+	if(Min > 1)
+		wsprintf(clanMake6.szMsg,"Your clan has been made!\nInvite players to join it:\nit needs %d members within\n%d days. Come back to me for\nthe clan mark and clan matters.",Min,Days);
+	else
+		lstrcpy(clanMake6.szMsg,"Your clan has been made!\nInvite players to join it.\nCome back to me for the clan\nmark and clan matters.");
+	CheckMsgPos(&clanMake6,BOX_MAX_WIDTH,0);
+
+	// at the clan NPC while under the minimum: then drawn with wsprintf( ..., days ) and
+	// wsprintf( ..., hours, minutes ) on the last day, so those stay %d (%%d here)
+	wsprintf(clanMsg6.szMsg,"Your clan needs %d members\nto stay. Recruit them within\n%%d days or it is disbanded.",Min);
+	CheckMsgPos(&clanMsg6,BOX_MAX_WIDTH,0);
+	wsprintf(clanMsg7.szMsg,"Your clan needs %d members\nto stay. Recruit them within\n%%d hr. %%d min. or it\nis disbanded.",Min);
+	CheckMsgPos(&clanMsg7,BOX_MAX_WIDTH,0);
+
+	// after removing members leaves it under the minimum
+	wsprintf(clanRemoveShowrtClanWonResultMsg.szMsg,"Your clan now has fewer than\n%d members. Recruit more\nwithin %d days or it is\ndisbanded.",Min,Days);
+	CheckMsgPos(&clanRemoveShowrtClanWonResultMsg,BOX_MAX_WIDTH,0);
+	// drawn with wsprintf( ..., a Korean time text ): no % in it, so that is left out
+	wsprintf(szClanWon6Down,"Your clan has fewer than\n%d members. Recruit more\nwithin %d days or it is\ndisbanded.",Min,Days);
 }
 
 int ReadMessage(char *save,char *savename,char *readbuf)

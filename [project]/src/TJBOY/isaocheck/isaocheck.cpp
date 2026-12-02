@@ -127,8 +127,21 @@ void debug_fd2( char *fmt, ...)
 
 
 
+// In-game clans (ClanInGame.cpp, clan.md): with *CLAN_INGAME the server names the clan server
+// "ingame". Those requests go to the game server instead of a clan website.
+#include "../../ClanInGame.h"
+static int IsInGameClanUrl( const char *szUrl )
+{
+	return szUrl && strstr( szUrl , "//ingame/" )!=NULL;
+}
+
 BOOL GetHttpRequest(LPSTR httpname,LPSTR Request,DWORD MaxBuffer,int *len)
 {
+	if ( IsInGameClanUrl( httpname ) ) {
+		*len = 0;
+		return ClanWeb_Request( httpname , Request , (int)MaxBuffer , len )==ISAO_ERR_WINSOCK_NOERR;
+	}
+
 	char szSizeBuffer[32];
     DWORD dwLengthSizeBuffer = sizeof(szSizeBuffer);
     DWORD dwFileSize = 0;
@@ -268,9 +281,14 @@ int ISAOCHECK::connect_WEBdb( char *szWriteBuffer, char *szReadBuffer)
 
     ZeroMemory(szReadBuffer,BUF_LEN);
     //int i;
- 
+
+	if ( IsInGameClanUrl( szWriteBuffer ) ) {		// in-game clans: ask the game server
+		int len;
+		return ClanWeb_Request( szWriteBuffer , szReadBuffer , BUF_LEN , &len );
+	}
+
     HINTERNET m_Session = NULL;
-    
+
     m_Session = InternetOpen("AppName",  //어플리케이션의 이름
 							INTERNET_OPEN_TYPE_PRECONFIG,  
 							// Use registry settings.
@@ -332,7 +350,12 @@ int ISAOCHECK::connect_WEBdb_1( char *szWriteBuffer, char *szReadBuffer)
 
     ZeroMemory(szReadBuffer,BUF_LEN);
     //int i;
- 
+
+	if ( IsInGameClanUrl( szWriteBuffer ) ) {		// in-game clans: ask the game server
+		int len;
+		return ClanWeb_Request( szWriteBuffer , szReadBuffer , BUF_LEN , &len );
+	}
+
     HINTERNET m_Session = NULL;
     m_Session = InternetOpen("AppName",  //어플리케이션의 이름
 							INTERNET_OPEN_TYPE_PRECONFIG,  
@@ -2351,7 +2374,12 @@ int ISAOCHECK::connect_WEBdb_NOTICE(char *szWriteBuffer, char *szReadBuffer)
 
     ZeroMemory(szReadBuffer,BUF_LEN);
     //int i;
- 
+
+	if ( IsInGameClanUrl( szWriteBuffer ) ) {		// in-game clans: ask the game server
+		int len;
+		return ClanWeb_Request( szWriteBuffer , szReadBuffer , BUF_LEN , &len );
+	}
+
     HINTERNET m_Session = NULL;
     m_Session = InternetOpen("AppName",  //어플리케이션의 이름
 							INTERNET_OPEN_TYPE_PRECONFIG,  

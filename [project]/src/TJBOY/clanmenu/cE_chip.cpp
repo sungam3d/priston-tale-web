@@ -22,6 +22,7 @@
 #include "..\\isaocheck\\auth.h"
 #include "..\\isaocheck\\isaocheck.h"
 #include "..\\ygy\\ygyheader.h"
+#include "..\\..\\ClanInGame.h"		// in-game clans: g_ClanInGame, g_ClanMinCount, ClanWeb_PickMark
 //void CheckMsgPos(CLANMSG* clanmsg,int width, int height);
 //*****************************************************************************
 CLANEntity_chip::CLANEntity_chip()
@@ -701,7 +702,23 @@ void CLANEntity_chip::Main()
 				else
 				{
 					//해임인지 임명인지 구분.
-					if(strcmp(cldata.clanWon[nSavePos],cldata.SubChip) == 0)
+					if(g_ClanInGame)
+					{
+						// in-game clans: several vice leaders. A vice leader picked: release that
+						// one (ReleaseSubChip sends cldata.SubChip); anyone else: appoint. The old
+						// way released the one sub-chief first and then appointed the new one.
+						if(ClanWeb_IsVice(cldata.clanWon[nSavePos]))
+						{
+							lstrcpyn(cldata.SubChip,cldata.clanWon[nSavePos],sizeof(cldata.SubChip));
+							C_menuN = CLANCHIP_RELEASESUBCHIP;
+							bisSubChip = FALSE;
+						}
+						else
+						{
+							C_menuN = CLANCHIP_RESUBCHIP_APPOINT;
+						}
+					}
+					else if(strcmp(cldata.clanWon[nSavePos],cldata.SubChip) == 0)
 					{
 						C_menuN = CLANCHIP_RELEASESUBCHIP;
 						bisSubChip = FALSE;
@@ -1127,7 +1144,7 @@ void CLANEntity_chip::Main()
 			break;		
 		case 18: //이임
 #ifndef _LANGUAGE_BRAZIL	//브라질 클랜 //해외
-			if(cldata.stats[0] == '0') menuMouseOver[18] =0;
+			if(!g_ClanInGame && cldata.stats[0] == '0') menuMouseOver[18] =0;
 			else menuMouseOver[18] =1;
 #endif
 			break;
@@ -1135,7 +1152,7 @@ void CLANEntity_chip::Main()
 
 #ifdef __CLANSUBCHIP__
 		case 19: //부칩임명및 해임
-			if(cldata.stats[0] == '0') menuMouseOver[19] =0;
+			if(!g_ClanInGame && cldata.stats[0] == '0') menuMouseOver[19] =0;
 			else menuMouseOver[19] =1;			
 			break;
 #endif
@@ -1153,7 +1170,15 @@ void CLANEntity_chip::Main()
 			switch(i) 
 			{		
 			case 2: //클랜 마크 : 보류
-				//ygy : 살려야함				
+				// in-game clans: pick a picture (bmp/jpg/png); the page makes the 32x32 clan
+				// mark and the server checks this character is an owner (ClanInGame.cpp)
+				if(g_ClanInGame && ClanWeb_PickMark())
+				{
+					C_menuN2 = -1;
+					C_menuN = CLAN_AllEnd;
+					break;
+				}
+				//ygy : 살려야함
 				wsprintf(szClanMark, "%s", cldata.ClanMark);
 				nMark = chkMark(szClanMark);
 				switch(nMark)
@@ -1208,7 +1233,7 @@ void CLANEntity_chip::Main()
 				break;
 			case 18: //이임
 #ifndef _LANGUAGE_BRAZIL	//브라질 클랜 //해외
-				if(cldata.stats[0] == '0')
+				if(!g_ClanInGame && cldata.stats[0] == '0')
 				{
 					C_menuN = CLANCHIP_NOLEAVECLAN;
 				}
@@ -1226,7 +1251,7 @@ void CLANEntity_chip::Main()
 			case 19:
 				
 				//C_menuN = CLANCHIP_SUBCHIP_LIST;
-				if(cldata.stats[0] == '0')
+				if(!g_ClanInGame && cldata.stats[0] == '0')
 				{
 					C_menuN = CLANCHIP_NOSUBCHIP;
 					menuInit(C_menuN);
@@ -1778,7 +1803,7 @@ void CLANEntity_chip::Main()
 #ifdef USE_PROSTONTALE		//=========== 포리스턴소스인경우
 				//int sinMinusMoney(int Money); //이임 비용처
 				int sinMinusMoney(int Money,int Kind=0);
-				sinMinusMoney(300000);
+				if(!g_ClanInGame) sinMinusMoney(300000);		// in-game clans: making an owner is free
 #endif
 				C_menuN = CLANCHIP_LEAVECLAN_PFLAG;
 				menuInit(C_menuN);
@@ -1928,7 +1953,8 @@ void CLANEntity_chip::Main()
 			{
 			case 0: //이임
 				//ktj : 이부분 다시 열것:
-				if(cldata.money < CLANCHIP_LEAVECLAN_MONEY)
+				// in-game clans: "Hand over" makes the member another owner, and it is free
+				if(!g_ClanInGame && cldata.money < CLANCHIP_LEAVECLAN_MONEY)
 				{
 					C_menuN = CLANCHIP_LEAVECLAN_NOMONEY;
 				}
@@ -2386,7 +2412,9 @@ void CLANEntity_chip::Main()
 				}
 				//ygy : 살려야함
 				ReMoveClanWon(szRemoveClanWon);
-				if((nClanWon_Num - nReleaseClanWon)<5)
+				// the members left (the list leaves out the leader) under the minimum: warn.
+				// In-game clans: the server's *CLAN_MIN_COUNT instead of the fixed 6 (0 = no rule)
+				if((nClanWon_Num - nReleaseClanWon) < (g_ClanInGame ? g_ClanMinCount-1 : 5))
 				{
 					bRemoveSecondCheck = FALSE;
 					C_menuN = CLAN_REMOVE_SHORTCLANWON;
@@ -4129,6 +4157,18 @@ void CLANEntity_chip::menuInit(int num)
 			menuPos[2].top = -1;//BackStartPos.y +  110-CHIP_BUTTON_Y_MOVE;
 			menuPos[2].right = -1;//menuPos[2].left + bx;
 			menuPos[2].bottom = -1;//menuPos[2].top + by;
+			if(g_ClanInGame)
+			{
+				// in-game clans: the clan mark box is the "Clan mark" button (it was switched
+				// off: -1). Clicking it opens the picture picker (case 2 in CLAN_CHIP).
+				menuPos[2].left = menuPos[1].left;
+				menuPos[2].top = menuPos[1].top;
+				menuPos[2].right = menuPos[1].left + 69;		// the box is drawn 69 x 59 (hMark_box)
+				menuPos[2].bottom = menuPos[1].top + 59;
+				// index 1 (the box's own 16x16 corner, only drawn from) is tested first: no hits
+				menuPos[1].right = menuPos[1].left - 1;
+				menuPos[1].bottom = menuPos[1].top - 1;
+			}
 
 
 			#ifdef USE_PROSTONTALE		//=========== 포리스턴소스인경우

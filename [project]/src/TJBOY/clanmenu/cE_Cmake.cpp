@@ -1835,8 +1835,9 @@ int i =0,nIconCount=0;
 
 		//ktj : OK잘된다.
 		if(hFocusWnd != 0) {
-			GetWindowText( hFocusWnd , cldata.name, 64 );
-			
+			// at most what cldata.name holds (char name[20]): it read up to 64 bytes into it
+			GetWindowText( hFocusWnd , cldata.name, sizeof(cldata.name) );
+
 			void KeyFilter(char *szBuffer);
 			KeyFilter(cldata.name);
 
@@ -2603,7 +2604,36 @@ void KeyFilter(char *szBuffer)
 	#ifdef  USE_PROSTONTALE
 	int start;
 	int result=0;
-	
+
+	// In-game clans (ClanInGame.cpp, clan.md): with no SQL behind it a clan name may have any
+	// symbol (\m/^_^\m/). Only spaces, control characters and '=' are taken out: the server's
+	// replies can't carry them (ClanNameOk). Korean and other 2-byte characters stay.
+	extern int g_ClanInGame;
+	if(g_ClanInGame)
+	{
+		if(hFocusWnd != NULL && hTextWnd != NULL)
+		{
+			for(int index = 0; szBuffer[index]; index++)
+			{
+				BYTE c = (BYTE)szBuffer[index];
+				if(c >= 0x80) {							// 2-byte character: keep both bytes
+					if(!szBuffer[index+1]) { szBuffer[index] = 0; break; }		// half of one, cut off at the length limit
+					index++;
+					continue;
+				}
+				if(c <= 0x20 || c == 0x7f || c == '=')
+				{
+					szBuffer[index] = 0;
+					SetWindowText(hFocusWnd, 0);
+					SetWindowText(hFocusWnd, szBuffer);
+					SendMessage(hFocusWnd, EM_SETSEL, lstrlen(szBuffer), lstrlen(szBuffer)+1);
+					break;
+				}
+			}
+		}
+		return;
+	}
+
 	if(hFocusWnd != NULL && hTextWnd != NULL)
 	{
 		//KeyFilter

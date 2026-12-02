@@ -26,6 +26,7 @@
 
 #include "BellatraFontEffect.h"
 #include "srcserver\\onserver.h"
+#include "ClanInGame.h"			// in-game clans (no clan website / SQL)
 
 //######################################################################################
 //작 성 자 : 오 영 석
@@ -3735,6 +3736,16 @@ int rsTRANS_SERVER::RecvMessage( smTHREADSOCK *pData )
 			Updatecldata();
 			break;
 
+		case smTRANSCODE_CLAN_WEBREPLY:
+			// in-game clans: the server's answer to a clan menu request (ClanInGame.cpp)
+			ClanWeb_RecvReply( (TRANS_CLAN_WEB *)pData->Buff );
+			break;
+
+		case smTRANSCODE_CLAN_UIREPLY:
+			// in-game clans: the clan window's data (ClanInGame.cpp -> web\clan.js)
+			ClanWeb_RecvUi( (TRANS_CLAN_WEB *)pData->Buff );
+			break;
+
 		case smTRANSCODE_QUEST_MESSAGE:
 			//퀘스트 실행 메세지
 			lpTransCommand = (smTRANS_COMMAND *)pData->Buff;
@@ -6252,6 +6263,8 @@ int NetWorkPlay()
 	#ifdef _XIGNCODE_CLIENT
 	ZCWAVE_Init();
 	#endif
+
+	ClanWeb_Pump();			// in-game clans: send a waiting clan request / clan mark (ClanInGame.cpp)
 
 	if ( NetWorkInitFlag==0 ) {
 		if ( !smWsockServer || !smWsockDataServer || !smWsockUserServer || !smWsockExtendServer ) { 

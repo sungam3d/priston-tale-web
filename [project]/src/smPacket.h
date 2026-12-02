@@ -397,6 +397,10 @@
 #define	smTRANSCODE_CLAN_SERVICE		0x50320C00
 //클랜 업데이트 요구 메세지
 #define	smTRANSCODE_CLAN_UPDATE			0x50320C10
+// In-game clans (*CLAN_INGAME, ClanInGame.cpp): the clan menu's old web requests go to the game server
+#define	smTRANSCODE_CLAN_WEBREQ			0x50320C20		// client -> server: one request (the old clan page's URL)
+#define	smTRANSCODE_CLAN_WEBREPLY		0x50320C21		// server -> client: its reply, in parts
+#define	smTRANSCODE_CLAN_MARKUP			0x50320C22		// client -> server: a new clan mark (32x32 24-bit BMP)
 
 //퀘스트 처리 요구 메세지
 #define	smTRANSCODE_QUEST_MESSAGE		0x50320D00
@@ -2391,6 +2395,24 @@ struct TRANS_CLAN_COMMAND_USER {
 	char	szUserBuff[2048];
 };
 
+// In-game clans (ClanInGame.cpp)
+#define	CLAN_WEB_DATA_MAX	4000
+struct TRANS_CLAN_WEB {
+	int		size,code;
+	int		ReqID;			// request number, echoed in every part of the reply
+	int		Total;			// reply: total bytes
+	int		Offset;			// reply: where this part goes
+	int		Len;			// bytes in Data
+	char	Data[CLAN_WEB_DATA_MAX];
+};
+
+#define	CLAN_MARK_FILE_SIZE	3126	// 32x32 24-bit BMP: 54 byte header + 3072 bytes of pixels
+struct TRANS_CLAN_MARK {
+	int		size,code;
+	int		Len;
+	char	Data[CLAN_MARK_FILE_SIZE+2];
+};
+
 #define	CLAN_USER_MAX	64
 
 struct _CLAN_USER_INFO {
@@ -2688,6 +2710,16 @@ struct rsSERVER_CONFIG	{
 	int		GmCheats;
 	// nobody is put on (or kept off by) the black list; hack alerts are still logged (*DISABLE_BLACKLIST, test server)
 	int		NoBlacklist;
+	// In-game clans: no clan website or SQL; server.exe keeps the clans (*CLAN_INGAME, ClanInGame.cpp)
+	int		ClanInGame;
+	int		ClanMakeMoney;			// *CLAN_MAKE_MONEY: gold to make a clan
+	int		ClanMakeLevel;			// *CLAN_MAKE_LEVEL: level to make a clan
+	int		ClanMaxOwners;			// *CLAN_MAX_OWNERS: owners per clan, the founder included
+	int		ClanMaxVices;			// *CLAN_MAX_VICES: vice leaders per clan
+	int		ClanMaxMembers;			// *CLAN_MAX_MEMBERS: members per clan in all (0: no limit)
+	int		ClanMarkVice;			// *CLAN_MARK_VICE: vice leaders may upload the clan mark too
+	int		ClanMinCount;			// *CLAN_MIN_COUNT: members a clan needs to stay (0/1: no rule)
+	int		ClanRemoveDays;			// *CLAN_REMOVE_DAYS: days a clan may stay under that before it is removed
 
 
 	#ifdef LOG_THE_PK

@@ -166,8 +166,8 @@ int end_GOLDmoney(int fd, char *cdkey, char *accountid, char *passwd, char *ip_a
 typedef struct
 {
     DWORD thrHandle;
-    int flag;
-	int state;
+    volatile int flag;		// set by the game thread, watched by the worker (volatile: read it every time)
+	volatile int state;
     int cnt;
 } THREADstruct;
 

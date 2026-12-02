@@ -1011,7 +1011,11 @@ void CLANEntity_JOIN::SetLevelTable()
 
 BOOL CLANEntity_JOIN::CheckClanWon(int level)
 {	
-	int nMaxClanWonCount = 0;	
+	int nMaxClanWonCount = 0;
+	// in-game clans: no level-based cap (15 members at level 40, +1 every 2 levels; 0 below 40).
+	// The server decides with *CLAN_MAX_MEMBERS (0 = no limit).
+	extern int g_ClanInGame;
+	if(g_ClanInGame) return TRUE;
 	nMaxClanWonCount = nClanWonLevelTable[level];
 	if(nMaxClanWonCount > cldata.nCurrentClanWon_Num) {  //등록가능
 	//if(nMaxClanWonCount > 15) {

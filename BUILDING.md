@@ -86,10 +86,10 @@ won't work in their place. The changes are listed in `thirdparty\mingw\PATCHES.m
 
 ## 6. Put the new build in place
 
-**Server:** close the server window (it saves everyone), copy `bin\ReleaseGL\server.exe` over
-`[project]\dist\server\server.exe`, and start it again. With the autostart task installed, first run
-`Disable-ScheduledTask PristonServer` in an admin PowerShell so it can't restart the old exe, then close
-the window, copy the exe, and run `Enable-ScheduledTask PristonServer; Start-ScheduledTask PristonServer`.
+**Server:** run `[project]\dist\server\server_stop.bat` (it quits server.exe with its menu's Quit, which
+saves everyone, and keeps the watchdog from starting it again), copy `bin\ReleaseGL\server.exe` over
+`[project]\dist\server\server.exe`, then run `server_start.bat`. Closing the server window does **not**
+stop it: it only hides it to the tray icon.
 
 **Browser client:** copy **only** `web\out\game.js` and `web\out\game.wasm` to the repo's top folder.
 Don't copy `web\out\game.html` over `index.html` or `game.html`: the site's pages have their own
@@ -125,4 +125,4 @@ step 1), and `thirdparty\dl`, the original download archives (nothing reads them
 | `playsub.cpp`: cannot open `SrcCopyItems\...코드.h` | Korean file names garbled by unzipping | Step 2: use `git clone` |
 | `MSB8020: build tools for v143 cannot be found` | Visual Studio 2022 C++ not installed | Step 1 |
 | `cannot open include file 'atlbase.h'` or `afxres.h` | ATL/MFC components missing | Step 1 |
-| `LNK1104: cannot open file 'server.exe'` | The server is running and locks the file | Close the server window first |
+| `LNK1104: cannot open file 'server.exe'` | The server is running and locks the file | Stop it first: `[project]\dist\server\server_stop.bat` |
