@@ -57,6 +57,9 @@ static const char *s_FS =
 	// widescreen.md: per stage 0 = plain sampling, 1 = sharp-bilinear (the game asked for
 	// point filtering), 2 = sharp-bilinear only for flat 2D drawn ~1:1 in game pixels
 	"uniform int uSharp[8]; uniform vec2 uScaleXY;\n"
+	// widescreen.md round 5: a flat 2D quad's texture range for stage 0 (minU, minV, maxU, maxV;
+	// z<=x: unknown). Filtering stays half a texel inside it.
+	"uniform vec4 uUVBox;\n"
 	"uniform highp sampler2DShadow uShadowMap2; uniform int uSFarOn;\n"		// the far shadow map (widescreen.md)
 	"uniform highp sampler2DShadow uShadowMap; uniform int uSRecv; uniform float uShadowDark; uniform float uShadowSoft; uniform int uShadowDbg;\n"
 	"in vec2 vTex0; in vec2 vTex1; in vec2 vTex2; in vec2 vTex3;\n"
@@ -195,8 +198,14 @@ static const char *s_FS =
 	// flat 2D showing the texture's 0..1 range (a HUD/login image, often one tile of a bigger
 	// picture): keep filtering half a texel inside it, so the edge pixels never blend with the
 	// other side of the texture (wrap) - that drew thin lines between the tiles when scaled
-	"				if ( v2D>0.5 && all( greaterThanEqual( c, vec2( -0.001 ) ) ) && all( lessThanEqual( c, vec2( 1.001 ) ) ) )\n"
-	"					uv = clamp( uv, 0.5/sz, 1.0 - 0.5/sz );\n"
+	"				if ( v2D>0.5 && all( greaterThanEqual( c, vec2( -0.001 ) ) ) && all( lessThanEqual( c, vec2( 1.001 ) ) ) ) {\n"
+	"					vec2 lo = 0.5/sz, hi = 1.0 - 0.5/sz;\n"
+	// round 5: also inside the quad's own part of the texture - a box piece cut from a bigger
+	// image, or an image padded to a power of two, blended with the texels next to it (the
+	// thin lines between the tiles of the text boxes and windows)
+	"					if ( i==0 && uUVBox.z>uUVBox.x ) { lo = max( lo, uUVBox.xy + 0.5/sz ); hi = max( lo, min( hi, uUVBox.zw - 0.5/sz ) ); }\n"
+	"					uv = clamp( uv, lo, hi );\n"
+	"				}\n"
 	"				t = texG( i, uv, dx, dy );\n"
 	"			}\n"
 	"			else t = PT_SAMPLE( i, c, gx[ci], gy[ci] );\n"
@@ -341,6 +350,7 @@ public:
 	GLint		u_SRecv, u_SRot, u_SProj, u_SEye, u_SLightR, u_SLightU, u_SLightD, u_ShadowDark, u_ShadowSoft;		// shadows
 	GLint		u_WxMode, u_WxTint, u_WxFog;		// weather
 	GLint		u_HalfPix, u_Sharp, u_ScaleXY;		// render scale (widescreen.md)
+	GLint		u_UVBox;							// a 2D quad's texture range (widescreen.md round 5)
 	GLint		u_SFarK, u_SFarO, u_SFarOn;			// far shadow map (widescreen.md)
 
 	// fpsfix.md: the last value sent for each of the device program's uniforms; one that would
@@ -348,7 +358,7 @@ public:
 	enum { UC_Screen, UC_HalfPix, UC_ScaleXY, UC_COp, UC_CA1, UC_CA2, UC_AOp, UC_AA1, UC_AA2, UC_TCI, UC_HasTex,
 		UC_Keyed, UC_TexAlpha, UC_Sharp, UC_TFactor, UC_Specular, UC_ColorKey, UC_AlphaFunc, UC_AlphaRef, UC_FogMode,
 		UC_FogColor, UC_FogRange, UC_WxMode, UC_WxTint, UC_WxFog, UC_SRecv, UC_SRot, UC_SProj, UC_SEye, UC_SLightR,
-		UC_SLightU, UC_SLightD, UC_ShadowDark, UC_ShadowSoft, UC_SFarOn, UC_SFarK, UC_SFarO, UC_COUNT };
+		UC_SLightU, UC_SLightD, UC_ShadowDark, UC_ShadowSoft, UC_SFarOn, UC_SFarK, UC_SFarO, UC_UVBox, UC_COUNT };
 	struct UCache { int n; BYTE d[48]; };
 	UCache		m_UC[UC_COUNT];
 	BOOL UCChanged( int slot, const void *p, int bytes )
@@ -453,6 +463,7 @@ public:
 		u_Keyed = glGetUniformLocation( m_Prog, "uKeyed" );
 		u_TexAlpha = glGetUniformLocation( m_Prog, "uTexAlpha" );
 		u_TFactor = glGetUniformLocation( m_Prog, "uTFactor" );
+		u_UVBox = glGetUniformLocation( m_Prog, "uUVBox" );
 		u_Specular = glGetUniformLocation( m_Prog, "uSpecular" );
 		u_ColorKey = glGetUniformLocation( m_Prog, "uColorKey" );
 		u_AlphaFunc = glGetUniformLocation( m_Prog, "uAlphaFunc" );
@@ -970,6 +981,29 @@ public:
 				if ( t<nTex ) { glEnableVertexAttribArray( 3+t ); glVertexAttribPointer( 3+t, 2, GL_FLOAT, GL_FALSE, stride, (void *)(size_t)(texOfs + t*8) ); }
 				else { glDisableVertexAttribArray( 3+t ); glVertexAttrib4f( 3+t, 0, 0, 0, 1 ); }
 			}
+		}
+
+		// widescreen.md round 5: one flat 2D quad (z 0, rhw 1: a window piece, an icon) - its
+		// texture range, so the scaled (sharp-bilinear) sampling stays inside its own part of the
+		// texture. Anything else: no box (the shader then only keeps inside the whole texture).
+		{
+			float box[4] = { 0, 0, 0, 0 };
+			int tci0 = m_TSS[0][D3DTSS_TEXCOORDINDEX] & 0xFFFF;
+			if ( posSize==4 && count<=6 && tci0<nTex && m_pTex[0] ) {
+				float u0 = 1e9f, v0 = 1e9f, u1 = -1e9f, v1 = -1e9f;
+				BOOL bFlat = TRUE;
+				for ( DWORD k=0; k<count; k++ ) {
+					const float *p = (const float *)( (const BYTE *)lpVerts + k*stride );
+					if ( p[2]!=0.0f || p[3]!=1.0f ) { bFlat = FALSE; break; }
+					const float *uv = (const float *)( (const BYTE *)lpVerts + k*stride + texOfs + tci0*8 );
+					if ( uv[0]<u0 ) u0 = uv[0];
+					if ( uv[0]>u1 ) u1 = uv[0];
+					if ( uv[1]<v0 ) v0 = uv[1];
+					if ( uv[1]>v1 ) v1 = uv[1];
+				}
+				if ( bFlat && u1>u0 && v1>v0 ) { box[0] = u0; box[1] = v0; box[2] = u1; box[3] = v1; }
+			}
+			U4f( UC_UVBox, u_UVBox, box[0], box[1], box[2], box[3] );
 		}
 
 		glDrawArrays( mode, ofs/stride, count );

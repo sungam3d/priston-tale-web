@@ -777,11 +777,16 @@ static const char *s_FS2D =
 	"uniform int uKeyed;\n"
 	"uniform int uOpaque;\n"
 	"uniform int uSharp;\n"
+	"uniform vec4 uBox;\n"		// widescreen.md round 5: the source rectangle (u0, v0, u1, v1)
 	"out vec4 oColor;\n"
 	PTGL_SHARP_GLSL
 	"void main() {\n"
 	"	vec2 dx = dFdx( vTex ), dy = dFdy( vTex );\n"
-	"	vec4 c = uSharp!=0 ? textureGrad( uTex, ptSharpUV( vTex, vec2( textureSize( uTex, 0 ) ), dx, dy ), dx, dy ) : texture( uTex, vTex );\n"
+	"	vec2 sz = vec2( textureSize( uTex, 0 ) );\n"
+	// scaled: sharp-bilinear, kept half a texel inside the source rectangle - a piece cut from a
+	// bigger surface blended with its neighbours there (thin lines between window tiles)
+	"	vec2 suv = clamp( ptSharpUV( vTex, sz, dx, dy ), uBox.xy + 0.5/sz, max( uBox.xy + 0.5/sz, uBox.zw - 0.5/sz ) );\n"
+	"	vec4 c = uSharp!=0 ? textureGrad( uTex, suv, dx, dy ) : texture( uTex, vTex );\n"
 	"	if ( uKeyed!=0 && c.a<0.5 ) discard;\n"
 	"	if ( uOpaque!=0 ) c.a = 1.0;\n"
 	"	oColor = c;\n"
@@ -805,6 +810,7 @@ BOOL PtGfx_InitGL( HWND hWnd )
 	g_PtGL.u2D_Keyed  = glGetUniformLocation( g_PtGL.Prog2D, "uKeyed" );
 	g_PtGL.u2D_Opaque = glGetUniformLocation( g_PtGL.Prog2D, "uOpaque" );
 	g_PtGL.u2D_Sharp  = glGetUniformLocation( g_PtGL.Prog2D, "uSharp" );
+	g_PtGL.u2D_Box    = glGetUniformLocation( g_PtGL.Prog2D, "uBox" );
 
 	glGenVertexArrays( 1, &g_PtGL.VAO );
 	glBindVertexArray( g_PtGL.VAO );
@@ -954,6 +960,7 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 	glUniform1i( g_PtGL.u2D_Keyed, bKeyed );
 	glUniform1i( g_PtGL.u2D_Opaque, bOpaque );
 	glUniform1i( g_PtGL.u2D_Sharp, bSharp );
+	glUniform4f( g_PtGL.u2D_Box, u0<u1 ? u0 : u1, v0<v1 ? v0 : v1, u0<u1 ? u1 : u0, v0<v1 ? v1 : v0 );
 	glActiveTexture( GL_TEXTURE0 );
 	glBindTexture( GL_TEXTURE_2D, tex );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );

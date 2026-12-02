@@ -406,3 +406,38 @@ texture's last column across the screen instead.
 Deployed to fpsfix as build `b84bc91c1e05`. Checked: the build starts and the login screen
 draws with GL error 0. **Not checked in game** (needs a login): the tooltips at every UI size,
 and the inventory at Largest.
+
+## Round 5 (2026-12-02): lines between text box / window tiles, NPC portrait
+
+The user reported thin lines between the tiles of text boxes and windows (since the widescreen
+work) and NPC portraits drawn outside their frame.
+
+### 1. Lines between tiles
+
+**Cause.** Round 3 keeps scaled (sharp-bilinear) sampling half a texel inside the *whole*
+texture. Many window pieces are only *part* of a texture: a piece cut from a bigger image, or an
+image padded up to a power-of-two size. At the edge of such a piece, filtering still blended the
+texels next to it (another piece, or the transparent padding): a thin line at every join. Only when
+scaled; at 1:1 sampling is plain nearest.
+
+**Fix.**
+- `ptgfx_device.cpp`: for one flat 2D quad (z 0, rhw 1, at most 6 vertices), `DrawPrimitive`
+  works out the quad's texture range for stage 0 and sends it as `uUVBox`; the fragment shader keeps
+  the sample half a texel inside that range too (only stage 0, only flat 2D within 0..1, only when
+  scaled). Other draws send an empty box and behave as before.
+- `ptgfx_surface.cpp` (`PtGfx_Draw2DQuad`, the DirectDraw Blt/BltFast path the clan menus use):
+  `uBox` = the blit's source rectangle, same clamp.
+
+### 2. NPC portrait outside its frame
+
+Not fixed yet. `DrawEachPlayer` (playmain.cpp) draws the frame with `dsDrawTexImage` and the model
+with the engine's own clip planes narrowed for the frame (`SMSHIFT_PERSPECTIVE_WIDTH` x3/x4,
+`SMMULT_PERSPECTIVE_HEIGHT` x2/x6). Checked and fine on paper: the projection is centred on
+`MidX`/`MidY`, `SetDxProjection` gets `WinSizeX/WinSizeY` (the same size the frame uses), the HUD
+draw offsets are 0 there, character drawing has all clip planes on, and `SM_CLIPW` still uses the
+portrait's shift. By those numbers the clip box is inside the frame. It needs a look in game.
+
+### Files changed in round 5
+
+`ptgfx\ptgfx_device.cpp`, `ptgfx\ptgfx_surface.cpp`, `ptgfx\ptgfx_internal.h` (`u2D_Box`).
+Deployed live with the clan fixes as build `9039c7c45f2e` (root and fpsfix). **Not checked in game.**
