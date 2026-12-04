@@ -1839,7 +1839,15 @@ int AgingItemLine[10]={0,0,0,0,0,0,0,0,0,0};
 int AgingLevel4 = 0;
 int QuestItemLine = 0;
 int MyShopItemPriceLine = 0;
-//아이템의 정보를 보여준다 
+
+// Set item effect lines in the tooltip: line number and state (2 / 1 = active part's name /
+// bonus, -2 / -1 = inactive).
+#include "sinSetEffect.h"
+#define SET_EFFECT_MAX_LINES	24
+int SetEffectLine[SET_EFFECT_MAX_LINES];
+int SetEffectLineOn[SET_EFFECT_MAX_LINES];
+int SetEffectLineCount = 0;
+//아이템의 정보를 보여준다
 
 int cITEM::ShowItemInfo(sITEM *pItem ,int Flag,int Index)
 {
@@ -1866,7 +1874,8 @@ int cITEM::ShowItemInfo(sITEM *pItem ,int Flag,int Index)
 
 
 	ItemInfoCol=0; //아이템의 줄수
-	SpecialItemLine = 0; //특화 아이템 라인시작 줄 초기화 
+	SpecialItemLine = 0; //특화 아이템 라인시작 줄 초기화
+	SetEffectLineCount = 0;
 
 	if(pItem->Class == ITEM_CLASS_WEAPON_ONE )
 		tWeaponClass = 1;
@@ -2776,12 +2785,47 @@ int cITEM::ShowItemInfo(sITEM *pItem ,int Flag,int Index)
 
 	}
 	if(sInfo.Potion_Space){
-		lstrcpy(szTemp,sinAbilityName[27]); 		
+		lstrcpy(szTemp,sinAbilityName[27]);
 		wsprintf(szTemp2,"%d\r",sInfo.Potion_Space);
 		lstrcat(szInfoBuff,szTemp);
 		lstrcat(szInfoBuff2,szTemp2);
 		ItemInfoCol++;
 
+	}
+	{
+		// Set item effects (sinSetEffect.h): each part this item belongs to, lit when it's active.
+		int Parts[8];
+		int nParts = sinSetEffect_PartsOfItem( sInfo.CODE, Parts, 8 );
+		for ( int p = 0; p < nParts; p++ ) {
+			const sSETPART &s = sinSetParts[Parts[p]];
+			int on = sinSetPartActive[Parts[p]];
+			char szL[10][64], szR[10][32]; int n = 0;
+			// Original layout: "SetItem:[Name]", then "SetEffect: " before the first bonus only,
+			// one line per bonus (regen split into HP/MP/STM). Whole text sits in the label column.
+			wsprintf(szL[n],"SetItem:%s\r",s.Name);	lstrcpy(szR[n],"\r"); n++;
+			int first = n;
+			#define SETFX_LINE(fmt,val) { wsprintf(szL[n],"%s" fmt "\r", n==first ? "SetEffect: " : "", val); lstrcpy(szR[n],"\r"); n++; }
+			if ( s.HP )		SETFX_LINE("HP + %d",(int)s.HP)
+			if ( s.Absorb )	SETFX_LINE("Absorbtion + %d",(int)s.Absorb)
+			if ( s.Block )	SETFX_LINE("Block + %d%%",(int)s.Block)
+			if ( s.Speed )	SETFX_LINE("Speed + %d",(int)s.Speed)
+			if ( s.Regen ) {
+				SETFX_LINE("HP Regen + %d",(int)s.Regen)
+				SETFX_LINE("MP Regen + %d",(int)s.Regen)
+				SETFX_LINE("STM Regen + %d",(int)s.Regen)
+			}
+			#undef SETFX_LINE
+			for ( int k = 0; k < n; k++ ) {
+				lstrcat(szInfoBuff,szL[k]);
+				lstrcat(szInfoBuff2,szR[k]);
+				ItemInfoCol++;
+				if ( SetEffectLineCount < SET_EFFECT_MAX_LINES ) {
+					SetEffectLine[SetEffectLineCount] = ItemInfoCol;
+					SetEffectLineOn[SetEffectLineCount] = on ? (k==0 ? 2 : 1) : (k==0 ? -2 : -1);
+					SetEffectLineCount++;
+				}
+			}
+		}
 	}
 	//요구치 
 	int i = 0;
@@ -4287,8 +4331,17 @@ int cITEM::DrawItemText() //아이템 정보 텍스트
 
 						}
 						if(SpecialItemLine == Count+2 || (SpecialItemLine +(CountSpecialName-1)) == Count+2)
-							SetTextColor( hdc, RGB(255,220,0) ); //특화 네임 
+							SetTextColor( hdc, RGB(255,220,0) ); //특화 네임
 
+					}
+					for( j = 0 ; j < SetEffectLineCount ; j++){	// set item effects
+						if(Count+1 != SetEffectLine[j]) continue;
+						switch(SetEffectLineOn[j]){
+							case 2:  SetTextColor( hdc, RGB(255,200,60) ); break;	// active: name
+							case 1:  SetTextColor( hdc, RGB(128,255,128) ); break;	// active: bonus
+							case -2: SetTextColor( hdc, RGB(170,150,110) ); break;	// not active
+							default: SetTextColor( hdc, RGB(140,140,140) ); break;
+						}
 					}
 					for( j = 0 ; j < 10 ; j ++){
 						if(Count+1 == RequireLine[j])

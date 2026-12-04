@@ -37,6 +37,8 @@
 		{sinDB1|0x2C00 ,"Vertex Boots"	,"DB144",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_BOOTS,"db144" ,0,SIN_SOUND_BOOTS},
 		{sinDB1|0x2D00 ,"Lunatic Boots"	,"DB145",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_BOOTS,"db145" ,0,SIN_SOUND_BOOTS},
 		{sinDB1|0x7400 ,"Amentia Boots"	,"DB146",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_BOOTS,"db146" ,0,SIN_SOUND_BOOTS},
+		// Added by hand 2026-12-03 (KPT art, item file made from DB146); keep it if this is regenerated.
+		{sinDB1|0x7500 ,"Titoum Boots"	,"DB148",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_BOOTS,"db148" ,0,SIN_SOUND_BOOTS},
 		{sinDG1|0x1800 ,"Cronus Gauntlets"	,"DG124",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_GLOVES,"dg124" ,0,SIN_SOUND_GLOVES},
 		{sinDG1|0x1900 ,"Mythology Gauntlets"	,"DG125",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_GLOVES,"dg125" ,0,SIN_SOUND_GLOVES},
 		{sinDG1|0x1E00 ,"Greedy Gauntlets"	,"DG130",  ITEMSIZE*2, ITEMSIZE*2,"Defense",ITEM_CLASS_GLOVES,"dg130" ,0,SIN_SOUND_GLOVES},

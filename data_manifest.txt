@@ -28324,3 +28324,6 @@ weapons/bang2.bmp	12342	12f55fd0d5611928
 weapons/crown.tga	32812	7914620ade9f9c47
 weapons/crown2.tga	32812	4ec6e0d29defaef2
 weapons/ds103-2x2.tga	8236	77a19aea964588a4
+image/Sinimage/Items/Defense/itDB148.bmp	5864	228fe95f967eda71
+image/Sinimage/Items/DropItem/itdb148.smd	40160	d5996ac41ef52904
+image/Sinimage/Items/DropItem/itDB148.tga	12332	e0b50344236bb97f

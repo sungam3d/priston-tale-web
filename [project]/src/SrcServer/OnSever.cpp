@@ -18750,6 +18750,96 @@ static int GmDeckOut( rsPLAYINFO *lpPlayInfo , int Aging )
 	return TRUE;
 }
 
+/*----------------------------------------------------------------------------*
+*	GM /set_effect N: the items one set effect needs (sinSetEffect.h), at their best
+*	and specialised for the player's class, into the bag. The weapon is the class's
+*	kind and casters get the robe. Keep in step with SetFamilyCodes, sinInvenTory.cpp.
+*-----------------------------------------------------------------------------*/
+static const struct { const char *szName; const char *szCodes; } GmSetEffects[] = {
+	{ "Verus weapon + armor [Force of Ancients]",			"WA130 WC129 WD129 WH131 WM131 WN129 WP130 WS131 WS233 WT130 WV129 DA302 DA402" },
+	{ "Verus gauntlets + boots + armlet [Wisdom of Ancients]",	"DG128 DB128 OA228" },
+	{ "Abyss weapon + armor [Force of Ancients]",			"WA131 WC130 WD130 WH132 WM132 WN130 WP131 WS132 WS234 WT131 WV130 DA303 DA403" },
+	{ "Abyss gauntlets + boots + armlet [Wisdom of Ancients]",	"DG129 DB129 OA229" },
+	{ "Vertex weapon + armor [Baptism of Fire]",			"WA132 WC131 WD131 WH133 WM133 WN131 WP132 WS133 WS235 WT132 WV131 DA304 DA404" },
+	{ "Vertex gauntlets + boots + armlet [Grit of Fire]",		"DG131 DB144 OA230" },
+	{ "Lunatic weapon + armor [Baptism of Fire]",			"WA133 WC132 WD132 WH134 WM134 WN132 WP133 WS134 WS236 WT133 WV132 DA305 DA405" },
+	{ "Lunatic gauntlets + boots + armlet [Grit of Fire]",		"DG132 DB145 OA238" },
+	{ "Amentia weapon + armor [Power of Crystal]",			"WA134 WC133 WD133 WH135 WM135 WN133 WP134 WS135 WS237 WT134 WV133 DA306 DA406" },
+	{ "Amentia gauntlets + boots + armlet [Curse of the Crystal]",	"DG133 DB146 OA239" },
+	{ "Titoum weapon + armor [Dream of the Past]",			"WA136 WC135 WD135 WH137 WM137 WN135 WP136 WS137 WS239 WT136 WV135 DA308 DA408" },
+	{ "Titoum gauntlets + boots + armlet [Hope of the Future]",	"DG135 DB148 OA241" },
+	{ "Verus amulet + 2 rings [Verus Jewels]",			"OA129 OR129 OR129" },
+	{ "Boss items [Evidence of a Strong Person]",			"DG150 OA251 OA252 OR249" },
+};
+#define GM_SET_EFFECT_COUNT	(int)(sizeof(GmSetEffects)/sizeof(GmSetEffects[0]))
+
+static DWORD GmItemCodeFromKey( const char *szKey )
+{
+	for ( int cnt=0; cnt<MAX_ITEM; cnt++ )
+		if ( sItem[cnt].CODE && lstrcmpiA( sItem[cnt].LastCategory , szKey )==0 ) return sItem[cnt].CODE;
+	return 0;
+}
+
+static int GmSetEffect( rsPLAYINFO *lpPlayInfo , int Num )
+{
+	smCHAR_INFO *lpChar = &lpPlayInfo->smCharInfo;
+	int JobCode = lpChar->JOB_CODE&0xFFFF;
+	int Caster = ( JobCode==JOBCODE_MAGICIAN || JobCode==JOBCODE_PRIESTESS || JobCode==JOBCODE_SHAMAN );
+	DWORD dwClassWeapon = DeckWeaponFamily( JobCode );
+	DWORD Codes[16], dwWeapon = 0, dwAnyWeapon = 0;
+	int nCodes = 0, cnt, i;
+	char szKey[16], szMsg[256];
+	sITEMINFO Item;
+
+	if ( !lpPlayInfo->lpsmSock ) return FALSE;
+	if ( Num<1 || Num>GM_SET_EFFECT_COUNT ) {
+		wsprintf( szMsg , "> Usage: /set_effect 1-%d" , GM_SET_EFFECT_COUNT );
+		GmCheats_Whisper( lpPlayInfo , szMsg );
+		for ( cnt=0; cnt<GM_SET_EFFECT_COUNT; cnt++ ) {
+			wsprintf( szMsg , ">  %d: %s" , cnt+1 , GmSetEffects[cnt].szName );
+			GmCheats_Whisper( lpPlayInfo , szMsg );
+		}
+		return FALSE;
+	}
+
+	// the class's weapon (else the first), the armour or robe, and everything else
+	const char *p = GmSetEffects[Num-1].szCodes;
+	while ( *p ) {
+		while ( *p==' ' ) p++;
+		for ( i=0; *p && *p!=' ' && i<15; ) szKey[i++] = *p++;
+		szKey[i] = 0;
+		if ( !i ) continue;
+		DWORD dwCode = GmItemCodeFromKey( szKey );
+		if ( !dwCode ) continue;
+		DWORD dwFam = dwCode&sinITEM_MASK2;
+		if ( (dwCode&sinITEM_MASK1)==(sinWA1&sinITEM_MASK1) ) {
+			if ( !dwAnyWeapon ) dwAnyWeapon = dwCode;
+			if ( dwFam==dwClassWeapon && !dwWeapon ) dwWeapon = dwCode;
+			continue;
+		}
+		if ( dwFam==sinDA1 && Caster ) continue;
+		if ( dwFam==sinDA2 && !Caster ) continue;
+		if ( nCodes<15 ) Codes[nCodes++] = dwCode;
+	}
+	if ( !dwWeapon ) dwWeapon = dwAnyWeapon;
+	if ( dwWeapon && nCodes<16 ) Codes[nCodes++] = dwWeapon;
+
+	int Given = 0;
+	for ( cnt=0; cnt<nCodes; cnt++ ) {
+		for ( i=0; i<DefaultItemCount; i++ )
+			if ( DefaultItems[i].Item.CODE==Codes[cnt] ) break;
+		if ( i>=DefaultItemCount ) continue;
+		Random_MaxMode = 1;
+		CreateDefItem( &Item , &DefaultItems[i] , JobCode );
+		Random_MaxMode = 0;
+		rsPutItem2( lpPlayInfo , &Item );
+		Given++;
+	}
+	wsprintf( szMsg , "> %s: %d items." , GmSetEffects[Num-1].szName , Given );
+	GmCheats_Whisper( lpPlayInfo , szMsg );
+	return TRUE;
+}
+
 int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 {
 	int len,cnt;
@@ -20390,6 +20480,17 @@ int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 		if ( cnt<0 ) cnt = 0;
 		if ( cnt>25 ) cnt = 25;		// aging goes to +25 (sinTrade.h MAX_AGING)
 		GmDeckOut( lpPlayInfo , cnt );
+		rsRecordAdminCommand( lpPlayInfo , szChatCommand , 1 );
+		return TRUE;
+	}
+
+	// GM: /set_effect N - the items set effect N needs, into the bag (GmSetEffect)
+	len = rsCompString( "/set_effect" , szChatCommand );
+	if ( len && lpPlayInfo->AdminMode && ( DebugServerMode || rsServerConfig.TestSeverMode || rsServerConfig.GmCheats || lpPlayInfo->AdminMode>=4 ) )
+	{
+		lpBuff = szChatCommand + len;
+		lpBuff = rsGetWord( szCmdBuff , lpBuff );
+		GmSetEffect( lpPlayInfo , szCmdBuff[0] ? atoi(szCmdBuff) : 0 );
 		rsRecordAdminCommand( lpPlayInfo , szChatCommand , 1 );
 		return TRUE;
 	}

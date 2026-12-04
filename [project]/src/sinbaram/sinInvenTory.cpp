@@ -5175,7 +5175,135 @@ int cINVENTORY::SearchJobAndSetting()
 
 }
 
-//캐릭터 능력치 설정 
+/////////////////////////////////////////////////////////////////////////////////////////////////
+// Set item effects (sinSetEffect.h). Families by item file code; the shown names were checked
+// against GameServer\OpenItem\name. WD111 is called "Abyss Dagger" too but is a level ~70 dagger,
+// so it's left out. WS239 "Shitome Sword" is the Titoum Sword (its Korean name is 티토움 소드) and
+// OA251 "Yagditha Bracelet" is the Yagdita Armlet. DB148 Titoum Boots added 2026-12-03.
+#include "sinSetEffect.h"
+
+static const char *SetFamilyCodes[] = {
+	// 0: Verus / Abyss
+	"WA130 WA131 WC129 WC130 WD129 WD130 WH131 WH132 WM131 WM132 WN129 WN130 WP130 WP131 "
+	"WS131 WS132 WS233 WS234 WT130 WT131 WV129 WV130 DA302 DA303 DA402 DA403 "
+	"DB128 DB129 DG128 DG129 OA228 OA229 OA129 OR129",
+	// 1: Vertex / Lunatic
+	"WA132 WA133 WC131 WC132 WD131 WD132 WH133 WH134 WM133 WM134 WN131 WN132 WP132 WP133 "
+	"WS133 WS134 WS235 WS236 WT132 WT133 WV131 WV132 DA304 DA305 DA404 DA405 "
+	"DB144 DB145 DG131 DG132 OA230 OA238",
+	// 2: Amentia
+	"WA134 WC133 WD133 WH135 WM135 WN133 WP134 WS135 WS237 WT134 WV133 DA306 DA406 "
+	"DB146 DG133 OA239",
+	// 3: Titoum
+	"WA136 WC135 WD135 WH137 WM137 WN135 WP136 WS137 WS239 WT136 WV135 DA308 DA408 DB148 DG135 OA241",
+	// 4: unique boss items: Midranda Gauntlets, Yagdita Armlet, Flame Maiden Armlet, Aragonian Ring
+	"DG150 OA251 OA252 OR249",
+};
+#define SET_FAMILY_COUNT	(sizeof(SetFamilyCodes)/sizeof(SetFamilyCodes[0]))
+
+sSETPART sinSetParts[] = {
+	//family name						pieces								rings any  HP  absorb block speed regen
+	{0, "[Force of Ancients]",		SETPIECE_WEAPON|SETPIECE_ARMOR,						0, 0, 400, 0,0,0, 0},
+	{0, "[Wisdom of Ancients]",		SETPIECE_GLOVES|SETPIECE_BOOTS|SETPIECE_ARMLET,		0, 0,   0, 2,2,0, 0},
+	{0, "[Verus Jewels]",			SETPIECE_AMULET|SETPIECE_RING,						2, 0,   0, 0,0,0, 2},
+	{1, "[Baptism of Fire]",		SETPIECE_WEAPON|SETPIECE_ARMOR,						0, 0, 500, 0,0,0, 0},
+	{1, "[Grit of Fire]",			SETPIECE_GLOVES|SETPIECE_BOOTS|SETPIECE_ARMLET,		0, 0,   0, 3,3,0, 0},
+	{2, "[Power of Crystal]",		SETPIECE_WEAPON|SETPIECE_ARMOR,						0, 0, 600, 0,0,0, 3},
+	{2, "[Curse of the Crystal]",	SETPIECE_GLOVES|SETPIECE_BOOTS|SETPIECE_ARMLET,		0, 0,   0, 4,4,3, 0},
+	{3, "[Dream of the Past]",		SETPIECE_WEAPON|SETPIECE_ARMOR,						0, 0, 600, 0,0,0, 5},
+	{3, "[Hope of the Future]",		SETPIECE_GLOVES|SETPIECE_BOOTS|SETPIECE_ARMLET,		0, 0,   0, 5,5,3, 0},
+	{4, "[Evidence of a Strong Person]", 0,												0, 3, 200, 8,0,0, 5},
+};
+int sinSetPartCount = sizeof(sinSetParts)/sizeof(sinSetParts[0]);
+int sinSetPartActive[sizeof(sinSetParts)/sizeof(sinSetParts[0])];
+
+#define SET_MAX_CODES	64
+static DWORD SetFamilyCode[SET_FAMILY_COUNT][SET_MAX_CODES];
+static int   SetFamilyCodeCount[SET_FAMILY_COUNT];
+static int   SetFamilyReady = 0;
+
+// Item file codes -> item CODEs, through the item table.
+static void SetEffect_Resolve()
+{
+	if ( SetFamilyReady ) return;
+	SetFamilyReady = 1;
+	for ( int f = 0; f < (int)SET_FAMILY_COUNT; f++ ) {
+		const char *p = SetFamilyCodes[f];
+		while ( *p ) {
+			while ( *p==' ' ) p++;
+			char szCode[16]; int n = 0;
+			while ( *p && *p!=' ' && n < 15 ) szCode[n++] = *p++;
+			szCode[n] = 0;
+			if ( !n ) continue;
+			for ( int i = 0; i < MAX_ITEM; i++ ) {
+				if ( sItem[i].CODE && lstrcmpiA(sItem[i].LastCategory, szCode)==0 ) {
+					if ( SetFamilyCodeCount[f] < SET_MAX_CODES )
+						SetFamilyCode[f][SetFamilyCodeCount[f]++] = sItem[i].CODE;
+					break;
+				}
+			}
+		}
+	}
+}
+
+static int SetEffect_Family( DWORD dwCode )
+{
+	SetEffect_Resolve();
+	for ( int f = 0; f < (int)SET_FAMILY_COUNT; f++ )
+		for ( int i = 0; i < SetFamilyCodeCount[f]; i++ )
+			if ( SetFamilyCode[f][i]==dwCode ) return f;
+	return -1;
+}
+
+static int SetEffect_Piece( DWORD dwCode )
+{
+	if ( (dwCode&sinITEM_MASK1)==(sinWA1&sinITEM_MASK1) ) return SETPIECE_WEAPON;
+	switch ( dwCode&sinITEM_MASK2 ) {
+	case sinDA1: case sinDA2:	return SETPIECE_ARMOR;
+	case sinDG1:				return SETPIECE_GLOVES;
+	case sinDB1:				return SETPIECE_BOOTS;
+	case sinOA2:				return SETPIECE_ARMLET;
+	case sinOA1:				return SETPIECE_AMULET;
+	case sinOR1: case sinOR2:	return SETPIECE_RING;
+	}
+	return 0;
+}
+
+int sinSetEffect_PartsOfItem( DWORD dwCode, int *pParts, int MaxParts )
+{
+	int f = SetEffect_Family(dwCode);
+	if ( f < 0 ) return 0;
+	int piece = SetEffect_Piece(dwCode), n = 0;
+	for ( int i = 0; i < sinSetPartCount && n < MaxParts; i++ ) {
+		if ( sinSetParts[i].Family!=f ) continue;
+		if ( sinSetParts[i].AnyCount || (sinSetParts[i].Pieces & piece) ) pParts[n++] = i;
+	}
+	return n;
+}
+
+// Which parts the worn items (codes, each worn item once) complete.
+static void SetEffect_Update( DWORD *pWorn, int nWorn )
+{
+	for ( int i = 0; i < sinSetPartCount; i++ ) {
+		const sSETPART &s = sinSetParts[i];
+		int have = 0, rings = 0, kinds = 0;
+		DWORD seen[16];
+		for ( int w = 0; w < nWorn; w++ ) {
+			if ( SetEffect_Family(pWorn[w])!=s.Family ) continue;
+			int piece = SetEffect_Piece(pWorn[w]);
+			have |= piece;
+			if ( piece==SETPIECE_RING ) rings++;
+			int k; for ( k = 0; k < kinds; k++ ) if ( seen[k]==pWorn[w] ) break;
+			if ( k==kinds && kinds < 16 ) seen[kinds++] = pWorn[w];
+		}
+		if ( s.AnyCount )
+			sinSetPartActive[i] = kinds >= s.AnyCount;
+		else
+			sinSetPartActive[i] = (have & s.Pieces)==s.Pieces && (!(s.Pieces&SETPIECE_RING) || rings >= s.Rings);
+	}
+}
+
+//캐릭터 능력치 설정
 int cINVENTORY::SetItemToChar(int CheckHackFlag)
 {
 
@@ -5260,6 +5388,9 @@ int cINVENTORY::SetItemToChar(int CheckHackFlag)
 
 	int CountAbsorbItem = 0;
 
+	DWORD SetWorn[INVENTORY_MAX_POS+4];		// set effects: codes of the worn items that count
+	int   nSetWorn = 0;
+
 	int i; for( i =0; i < INVENTORY_MAXITEM ; i++){
 		if(InvenItem[i].Flag ){//셋팅되있는 아이템이면 
 			if(InvenItem[i].ItemPosition){
@@ -5295,7 +5426,11 @@ int cINVENTORY::SetItemToChar(int CheckHackFlag)
 				}
 				////////////////////////
 
-				sinAttack_Rating +=	InvenItem[i].sItemInfo.Attack_Rating; //개인 명중률 				
+				// A set piece counts where it's really worn, not in the costume slot.
+				if ( InvenItem[i].ItemPosition!=INVENTORY_POS_SLOT_COSTUME+1 && nSetWorn < INVENTORY_MAX_POS+4 )
+					SetWorn[nSetWorn++] = InvenItem[i].sItemInfo.CODE;
+
+				sinAttack_Rating +=	InvenItem[i].sItemInfo.Attack_Rating; //개인 명중률
 				sinAttack_Damage[0] += InvenItem[i].sItemInfo.Damage[0];
 				sinAttack_Damage[1] += InvenItem[i].sItemInfo.Damage[1];
 				sinCritical += InvenItem[i].sItemInfo.Critical_Hit;      
@@ -5411,7 +5546,20 @@ int cINVENTORY::SetItemToChar(int CheckHackFlag)
 
 		} //end if InvenFlag
 	}//end for
- 
+
+	// Set item effects
+	SetEffect_Update( SetWorn, nSetWorn );
+	for ( int s = 0; s < sinSetPartCount; s++ ) {
+		if ( !sinSetPartActive[s] ) continue;
+		sinfIncreLife    += (float)sinSetParts[s].HP;
+		sinAbsorption    += sinSetParts[s].Absorb;
+		sinBlock_Rate    += sinSetParts[s].Block;
+		sinMoveSpeed     += sinSetParts[s].Speed;
+		sinfRegenLife    += sinSetParts[s].Regen;
+		sinfRegenMana    += sinSetParts[s].Regen;
+		sinfRegenStamina += sinSetParts[s].Regen;
+	}
+
 	float TempSkillData=0;
 	float TempDamage[2]={0,0};
 	int   TempAttack_Rating=0;

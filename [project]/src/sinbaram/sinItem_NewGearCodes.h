@@ -39,6 +39,7 @@ static const DWORD DeckNewGearCodes[] = {
 	sinDB1|0x2C00,	// DB144 Vertex Boots
 	sinDB1|0x2D00,	// DB145 Lunatic Boots
 	sinDB1|0x7400,	// DB146 Amentia Boots
+	sinDB1|0x7500,	// DB148 Titoum Boots (added by hand 2026-12-03; 0x3000 was Speed Boots(30 days) DB132)
 	sinDG1|0x1800,	// DG124 Cronus Gauntlets
 	sinDG1|0x1900,	// DG125 Mythology Gauntlets
 	sinDG1|0x1E00,	// DG130 Greedy Gauntlets
