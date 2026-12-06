@@ -198,7 +198,13 @@ static const char *s_FS =
 	// flat 2D showing the texture's 0..1 range (a HUD/login image, often one tile of a bigger
 	// picture): keep filtering half a texel inside it, so the edge pixels never blend with the
 	// other side of the texture (wrap) - that drew thin lines between the tiles when scaled
-	"				if ( v2D>0.5 && all( greaterThanEqual( c, vec2( -0.001 ) ) ) && all( lessThanEqual( c, vec2( 1.001 ) ) ) ) {\n"
+	// The same for a flat 2D quad whose texture range overshoots the texture by up to one
+	// texel: the game's dsDrawTexImage maps "tRight+1" (a 16-pixel piece drawn with 0..16
+	// gives u 0..17/16), so the last scaled pixels fell outside 0..1 and wrapped round to the
+	// opposite edge - a bright line where the NPC text box's pieces meet.
+	"				bool boxed = i==0 && uUVBox.z>uUVBox.x && uUVBox.w>uUVBox.y &&\n"
+	"					all( greaterThanEqual( uUVBox.xy*sz, vec2( -1.01 ) ) ) && all( lessThanEqual( uUVBox.zw*sz, sz + 1.01 ) );\n"
+	"				if ( v2D>0.5 && ( boxed || ( all( greaterThanEqual( c, vec2( -0.001 ) ) ) && all( lessThanEqual( c, vec2( 1.001 ) ) ) ) ) ) {\n"
 	"					vec2 lo = 0.5/sz, hi = 1.0 - 0.5/sz;\n"
 	// round 5: also inside the quad's own part of the texture - a box piece cut from a bigger
 	// image, or an image padded to a power of two, blended with the texels next to it (the

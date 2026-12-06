@@ -2690,129 +2690,67 @@ void HoMessage::DrawShopSellMessage(int x, int y, char *message, int lineSize, L
 }
 
 //해외
+//Web port: label frames for the English build (pixel widths).
+//The old code drew the dark body as messageWidth+1 strips, 6 pixels wide but stepped
+//only 1 pixel apart, and the top/bottom edges as 6-pixel tiles that ran past the right
+//corner. Every piece is semi-transparent, so the overlaps stacked up: the left of the
+//label was pale, the right went solid black and covered the right border.
+//Here each piece is drawn exactly once, stretched over its span (every piece is
+//uniform in the direction it is stretched), so nothing overlaps.
+//  w = inner width (between the 11-pixel left part and the 7-pixel right part)
+//  h = inner height (between the 5-pixel top and bottom edges)
+static void HoDrawLabelFrame(const int *img, const int *imgSel, int bodyMat, int x, int y, int w, int h,
+                             bool frame, bool tail, BOOL selected)
+{
+	if (w < 0) w = 0;
+	if (h < 1) h = 1;
+	const int xr = x+11+w;		//right part
+	const int yb = y+5+h;		//bottom edge
+
+	if (frame)
+	{
+		for (int pass = 0; pass < 2; pass++)
+		{
+			const int *im = pass ? imgSel : img;
+			if (pass && !selected) break;
+
+			//corners
+			HoDrawTexImage(im[0], x,  y,  0, 0, 11, 5, 255);
+			HoDrawTexImage(im[2], xr, y,  9, 0,  7, 5, 255);
+			HoDrawTexImage(im[6], x,  yb, 0, 3, 11, 5, 255);
+			HoDrawTexImage(im[8], xr, yb, 9, 3,  7, 5, 255);
+
+			//left and right sides (the 3-pixel filler next to the left side is the body image)
+			HoDrawTexImage(im[3], x, y+5, 8, h, 0, 0, 8, 14, 255);
+			if (!pass) HoDrawTexImage(bodyMat, x+8, y+5, 3, h, 0, 0, 3, 14, 255);
+			HoDrawTexImage(im[5], xr, y+5, 7, h, 9, 0, 7, 14, 255);
+
+			//top edge
+			if (w > 0) HoDrawTexImage(im[1], x+11, y, w, 5, 0, 0, 6, 5, 255);
+
+			//bottom edge, with the speech tail cut into it
+			int tailM = (w/6+1)/2-1;
+			if (tail && tailM >= 0)
+			{
+				int tx = x+11+6*tailM;
+				if (tx > x+11)      HoDrawTexImage(im[7], x+11,  yb, tx-(x+11),  5, 0, 3, 6, 5, 255);
+				if (tx+12 < xr)     HoDrawTexImage(im[7], tx+12, yb, xr-(tx+12), 5, 0, 3, 6, 5, 255);
+				HoDrawTexImage(im[9], tx, yb, 0, 3, 12, 13, 255);
+			}
+			else if (w > 0)
+				HoDrawTexImage(im[7], x+11, yb, w, 5, 0, 3, 6, 5, 255);
+		}
+	}
+
+	//dark body
+	if (w > 0) HoDrawTexImage(bodyMat, x+11, y+5, w, h, 0, 0, 6, 14, 255);
+}
+
 void HoMessage::DrawCharacterMessageFrame1(int x, int y, int messageWidth, int messageHeight,int linecount, bool tailFlag, BOOL selected)
 {
 	lpD3DDevice->BeginScene();
-	if(MessageFrameSelectFlag == TRUE || tailFlag == TRUE)
-	{
-		//8.8
-		//양귀퉁이..
-      	HoDrawTexImage( BoxImage3[0], x,					   y,					        0, 0, 11, 5, 255);
- 		HoDrawTexImage( BoxImage3[2], x+11+messageWidth,       y,				            9, 0, 7, 5, 255);
-  		HoDrawTexImage( BoxImage3[6], x,                       y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   		HoDrawTexImage( BoxImage3[8], x+11+messageWidth,       y+5+(messageHeight*(linecount-1))+14, 9, 3, 7,  5, 255);
-		if(selected)
-		{
-			//양귀퉁이..
- 			HoDrawTexImage( BoxImage4[0], x,				     y,					        0, 0, 11, 5, 255);
-			HoDrawTexImage( BoxImage4[2], x+11+messageWidth,     y,				            9, 0, 7, 5, 255);
- 			HoDrawTexImage( BoxImage4[6], x,                     y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   			HoDrawTexImage( BoxImage4[8], x+11+messageWidth,     y+5+(messageHeight*(linecount-1))+14, 9, 3, 7, 5, 255);
-		}
-
-		//세로 왼쪽, 오른쪽
-  		int m; for( m = 0; m < linecount; m++)
-		{
- 			if(m == 0)
-			{
-				HoDrawTexImage( BoxImage3[3], x,                   y+5, 0, 0,  8, 14, 255); //왼쪽 오른쪽..
-				HoDrawTexImage( BoxImage3[4], x+8,                 y+5, 0, 0,  3, 14, 255); //땜빵
-				HoDrawTexImage( BoxImage3[5], x+11+messageWidth, y+5, 9, 0,  7, 14, 255);
-			}
-			else
-			{
-				HoDrawTexImage( BoxImage3[3], x,                   y+5+(16*(m-1))+14, 0, 0,  8, 16, 255); //왼쪽 오른쪽..
-				HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*(m-1))+14, 0, 0,  3, 16, 255); //땜빵
-				HoDrawTexImage( BoxImage3[5], x+11+messageWidth, y+5+(16*(m-1))+14, 9, 0,  7, 16, 255);
-			}
-
-  			if(selected)
-			{
-				if(m == 0)
-				{
-					HoDrawTexImage( BoxImage4[3], x,                   y+5, 0, 0,  8, 14, 255);
-					//HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*m), 0, 0,  3, 16, 255); //땜빵
-					HoDrawTexImage( BoxImage4[5], x+11+messageWidth, y+5, 9, 0,  7, 14, 255);
-				}
-				else
-				{
-					HoDrawTexImage( BoxImage4[3], x,                   y+5+(16*(m-1))+14, 0, 0,  8, 16, 255);
-					//HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*m), 0, 0,  3, 16, 255); //땜빵
-					HoDrawTexImage( BoxImage4[5], x+11+messageWidth, y+5+(16*(m-1))+14, 9, 0,  7, 16, 255);
-				}
-			}
-		}
-	
-		//가로 위, 가로 아래, 가운데...
-		for(m = 0; m < (messageWidth/6)+1; m++)
-		{
-
- 			if(tailFlag)
-			{
-   				HoDrawTexImage( BoxImage3[1],         x+11+6*m, y, 0, 0, 6, 5, 255);
-				if(selected)
-					HoDrawTexImage( BoxImage4[1],         x+11+6*m, y, 0, 0, 6, 5, 255);
-
-  				if(m != ((messageWidth/6+1)/2-1) && m != ((messageWidth/6+1)/2))
-				{
-					HoDrawTexImage( BoxImage3[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-					if(selected)
-						HoDrawTexImage( BoxImage4[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-				}
-
-				//말꼬리 찍기...
-    			if(m == (messageWidth/6+1)/2-1)
-				{
-					
-					HoDrawTexImage( BoxImage3[9], x+11+6*m, y+5+(messageHeight*(linecount-1))+14,	0, 3, 12,13, 255);
-					if(selected)
-						HoDrawTexImage( BoxImage4[9], x+11+6*m, y+5+(messageHeight*(linecount-1))+14,	0, 3, 12,13, 255);
-				}
-			}
-			else
-			{
- 				HoDrawTexImage( BoxImage3[1],     x+11+6*m, y, 0, 0, 6, 5, 255);
-				HoDrawTexImage( BoxImage3[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-
-				if(selected)
-				{
-					HoDrawTexImage( BoxImage4[1],     x+11+6*m, y, 0, 0, 6, 5, 255);
-					HoDrawTexImage( BoxImage4[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-				}
-			}
-		}
-	}
-	
-	//중간 뚤린곳...
-    int n; int m; for( n = 0; n < linecount; n++)
-	for( m = 0; m < messageWidth+1; m++)
-	{
- 		if(n == 0)
-		{
-			HoDrawTexImage( BoxImage3[4], x+11+m, y+5,      0, 0,  6, 14, 255);
-		}
-		else
-		{
-			HoDrawTexImage( BoxImage3[4], x+11+m, y+5+(n-1)*messageHeight+14, 0, 0,  6, 16, 255);
-		}
-	}
-	if(MessageFrameSelectFlag == TRUE || tailFlag == TRUE)
-	{
-		//8.8
-		//양귀퉁이..
-      	HoDrawTexImage( BoxImage3[0], x,					   y,					        0, 0, 11, 5, 255);
- 		HoDrawTexImage( BoxImage3[2], x+11+messageWidth,       y,				            9, 0, 7, 5, 255);
-  		HoDrawTexImage( BoxImage3[6], x,                       y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   		HoDrawTexImage( BoxImage3[8], x+11+messageWidth,       y+5+(messageHeight*(linecount-1))+14, 9, 3, 7,  5, 255);
-		if(selected)
-		{
-			//양귀퉁이..
- 			HoDrawTexImage( BoxImage4[0], x,				     y,					        0, 0, 11, 5, 255);
-			HoDrawTexImage( BoxImage4[2], x+11+messageWidth,     y,				            9, 0, 7, 5, 255);
- 			HoDrawTexImage( BoxImage4[6], x,                     y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   			HoDrawTexImage( BoxImage4[8], x+11+messageWidth,     y+5+(messageHeight*(linecount-1))+14, 9, 3, 7, 5, 255);
-		}
-	}
+	HoDrawLabelFrame(BoxImage3, BoxImage4, BoxImage3[4], x, y, messageWidth, messageHeight*(linecount-1)+14,
+		MessageFrameSelectFlag == TRUE || tailFlag == TRUE, tailFlag, selected);
 	lpD3DDevice->EndScene();
 }
 
@@ -2820,113 +2758,8 @@ void HoMessage::DrawCharacterMessageFrame1(int x, int y, int messageWidth, int m
 void HoMessage::DrawShopByeMessageFrame1(int x, int y, int messageWidth, int messageHeight,int linecount, bool tailFlag, BOOL selected)
 {
 	lpD3DDevice->BeginScene();
-	if(MessageFrameSelectFlag == TRUE || tailFlag == TRUE)
-	{
-		//8.8
-		//양귀퉁이..
-      	HoDrawTexImage( ShopBoxByeImage1[0], x,					   y,					        0, 0, 11, 5, 255);
- 		HoDrawTexImage( ShopBoxByeImage1[2], x+11+messageWidth,     y,				            9, 0, 7, 5, 255);
-  		HoDrawTexImage( ShopBoxByeImage1[6], x,                       y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   		HoDrawTexImage( ShopBoxByeImage1[8], x+11+messageWidth,     y+5+(messageHeight*(linecount-1))+14, 9, 3, 7,  5, 255);
-		if(selected)
-		{
-			//양귀퉁이..
- 			HoDrawTexImage( ShopBoxByeImage2[0], x,					   y,					        0, 0, 11, 5, 255);
-			HoDrawTexImage( ShopBoxByeImage2[2], x+11+messageWidth,     y,				            9, 0, 7, 5, 255);
- 			HoDrawTexImage( ShopBoxByeImage2[6], x,                       y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   			HoDrawTexImage( ShopBoxByeImage2[8], x+11+messageWidth,     y+5+(messageHeight*(linecount-1))+14, 9, 3, 7, 5, 255);
-		}
-
-
-		//세로 왼쪽, 오른쪽
-    	int m; for( m = 0; m < linecount; m++)
-		{
- 			if(m == 0)
-			{
-				HoDrawTexImage( ShopBoxByeImage1[3], x,                   y+5, 0, 0,  8, 14, 255); //왼쪽 오른쪽..
-				HoDrawTexImage( BoxImage3[4], x+8,                 y+5, 0, 0,  3, 14, 255); //땜빵
-				HoDrawTexImage( ShopBoxByeImage1[5], x+11+messageWidth, y+5, 9, 0,  7, 14, 255);
-			}
-			else
-			{
-				HoDrawTexImage( ShopBoxByeImage1[3], x,                   y+5+(16*(m-1))+14, 0, 0,  8, 16, 255); //왼쪽 오른쪽..
-				HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*(m-1))+14, 0, 0,  3, 16, 255); //땜빵
-				HoDrawTexImage( ShopBoxByeImage1[5], x+11+messageWidth, y+5+(16*(m-1))+14, 9, 0,  7, 16, 255);
-			}
-
-  			if(selected)
-			{
-				if(m == 0)
-				{
-					HoDrawTexImage( ShopBoxByeImage2[3], x,                   y+5, 0, 0,  8, 14, 255);
-					//HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*m), 0, 0,  3, 16, 255); //땜빵
-					HoDrawTexImage( ShopBoxByeImage2[5], x+11+messageWidth, y+5, 9, 0,  7, 14, 255);
-				}
-				else
-				{
-					HoDrawTexImage( ShopBoxByeImage2[3], x,                   y+5+(16*(m-1))+14, 0, 0,  8, 16, 255);
-					//HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*m), 0, 0,  3, 16, 255); //땜빵
-					HoDrawTexImage( ShopBoxByeImage2[5], x+11+messageWidth, y+5+(16*(m-1))+14, 9, 0,  7, 16, 255);
-				}
-			}
-		}
-	
-	
-		//가로 위, 가로 아래, 가운데...
-		for(m = 0; m < (messageWidth/6)+1; m++)
-		{
-
- 			if(tailFlag)
-			{
-   				HoDrawTexImage( ShopBoxByeImage1[1],         x+11+6*m, y, 0, 0, 6, 5, 255);
-				if(selected)
-					HoDrawTexImage( ShopBoxByeImage2[1],         x+11+6*m, y, 0, 0, 6, 5, 255);
-
-  				if(m != (messageWidth/2-1) && m != (messageWidth/2))
-				{
-					HoDrawTexImage( ShopBoxByeImage1[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-					if(selected)
-						HoDrawTexImage( ShopBoxByeImage2[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-				}
-
-				//말꼬리 찍기...
-    			if(m == ((messageWidth/6)+1)/2-1)
-				{
-					
-					HoDrawTexImage( ShopBoxByeImage1[9], x+11+6*m, y+5+(messageHeight*(linecount-1))+14,	0, 3, 12,13, 255);
-					if(selected)
-						HoDrawTexImage( ShopBoxByeImage2[9], x+11+6*m, y+5+(messageHeight*(linecount-1))+14,	0, 3, 12,13, 255);
-				}
-			}
-			else
-			{
- 				HoDrawTexImage( ShopBoxByeImage1[1],     x+11+6*m, y, 0, 0, 6, 5, 255);
-				HoDrawTexImage( ShopBoxByeImage1[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-
-				if(selected)
-				{
-					HoDrawTexImage( ShopBoxByeImage2[1],     x+11+6*m, y, 0, 0, 6, 5, 255);
-					HoDrawTexImage( ShopBoxByeImage2[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-				}
-			}
-		}
-	}
-
-	
-	//중간 뚤린곳...
-     int n; int m; for( n = 0; n < linecount; n++)
-		for( m = 0; m < messageWidth+1; m++)
-		{
-  			if(n == 0)
-			{
-				HoDrawTexImage( BoxImage3[4], x+11+m, y+5,      0, 0,  6, 14, 255);
-			}
-			else
-			{
-				HoDrawTexImage( BoxImage3[4], x+11+m, y+5+(n-1)*messageHeight+14, 0, 0,  6, 16, 255);
-			}
-		}
-
+	HoDrawLabelFrame(ShopBoxByeImage1, ShopBoxByeImage2, BoxImage3[4], x, y, messageWidth, messageHeight*(linecount-1)+14,
+		MessageFrameSelectFlag == TRUE || tailFlag == TRUE, tailFlag, selected);
 	lpD3DDevice->EndScene();
 }
 
@@ -2934,113 +2767,8 @@ void HoMessage::DrawShopByeMessageFrame1(int x, int y, int messageWidth, int mes
 void HoMessage::DrawShopSellMessageFrame1(int x, int y, int messageWidth, int messageHeight,int linecount, bool tailFlag,  BOOL selected)
 {
 	lpD3DDevice->BeginScene();
-	if(MessageFrameSelectFlag == TRUE || tailFlag == TRUE)
-	{
-		//8.8
-		//양귀퉁이..
-      	HoDrawTexImage( ShopBoxSellImage1[0], x,					   y,					        0, 0, 11, 5, 255);
- 		HoDrawTexImage( ShopBoxSellImage1[2], x+11+messageWidth,       y,				            9, 0, 7, 5, 255);
-  		HoDrawTexImage( ShopBoxSellImage1[6], x,                       y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   		HoDrawTexImage( ShopBoxSellImage1[8], x+11+messageWidth,       y+5+(messageHeight*(linecount-1))+14, 9, 3, 7,  5, 255);
-		if(selected)
-		{
-			//양귀퉁이..
- 			HoDrawTexImage( ShopBoxSellImage2[0], x,					   y,					        0, 0, 11, 5, 255);
-			HoDrawTexImage( ShopBoxSellImage2[2], x+11+messageWidth,       y,				            9, 0, 7, 5, 255);
- 			HoDrawTexImage( ShopBoxSellImage2[6], x,                       y+5+(messageHeight*(linecount-1))+14, 0, 3, 11, 5, 255);
-   			HoDrawTexImage( ShopBoxSellImage2[8], x+11+messageWidth,       y+5+(messageHeight*(linecount-1))+14, 9, 3, 7, 5, 255);
-		}
-
-
-		//세로 왼쪽, 오른쪽
-    	int m; for( m = 0; m < linecount; m++)
-		{
- 			if(m == 0)
-			{
-				HoDrawTexImage( ShopBoxSellImage1[3], x,                   y+5, 0, 0,  8, 14, 255); //왼쪽 오른쪽..
-				HoDrawTexImage( BoxImage3[4],         x+8,                 y+5, 0, 0,  3, 14, 255); //땜빵
-				HoDrawTexImage( ShopBoxSellImage1[5], x+11+messageWidth  , y+5, 9, 0,  7, 14, 255);
-			}
-			else
-			{
-				HoDrawTexImage( ShopBoxSellImage1[3], x,                   y+5+(16*(m-1))+14, 0, 0,  8, 16, 255); //왼쪽 오른쪽..
-				HoDrawTexImage( BoxImage3[4], x+8,                         y+5+(16*(m-1))+14, 0, 0,  3, 16, 255); //땜빵
-				HoDrawTexImage( ShopBoxSellImage1[5], x+11+messageWidth  , y+5+(16*(m-1))+14, 9, 0,  7, 16, 255);
-			}
-
-  			if(selected)
-			{
-				if(m == 0)
-				{
-					HoDrawTexImage( ShopBoxSellImage2[3], x,                   y+5, 0, 0,  8, 14, 255);
-					//HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*m), 0, 0,  3, 16, 255); //땜빵
-					HoDrawTexImage( ShopBoxSellImage2[5], x+11+messageWidth, y+5, 9, 0,  7, 14, 255);
-				}
-				else
-				{
-					HoDrawTexImage( ShopBoxSellImage2[3], x,                   y+5+(16*(m-1))+14, 0, 0,  8, 16, 255);
-					//HoDrawTexImage( BoxImage3[4], x+8,                 y+5+(16*m), 0, 0,  3, 16, 255); //땜빵
-					HoDrawTexImage( ShopBoxSellImage2[5], x+11+messageWidth, y+5+(16*(m-1))+14, 9, 0,  7, 16, 255);
-				}
-			}
-		}
-	
-	
-		//가로 위, 가로 아래, 가운데...
-		for(m = 0; m < (messageWidth/6)+1; m++)
-		{
-
- 			if(tailFlag)
-			{
-   				HoDrawTexImage( ShopBoxSellImage1[1],         x+11+6*m, y, 0, 0, 6, 5, 255);
-				if(selected)
-					HoDrawTexImage( ShopBoxSellImage2[1],         x+11+6*m, y, 0, 0, 6, 5, 255);
-
-  				if(m != (messageWidth/2-1) && m != (messageWidth/2))
-				{
-					HoDrawTexImage( ShopBoxSellImage1[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-					if(selected)
-						HoDrawTexImage( ShopBoxSellImage2[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-				}
-
-				//말꼬리 찍기...
-    			if(m == ((messageWidth/6)+1)/2-1)
-				{
-					
-					HoDrawTexImage( ShopBoxSellImage1[9], x+11+6*m, y+5+(messageHeight*(linecount-1))+14,	0, 3, 12,13, 255);
-					if(selected)
-						HoDrawTexImage( ShopBoxSellImage2[9], x+11+6*m, y+5+(messageHeight*(linecount-1))+14,	0, 3, 12,13, 255);
-				}
-			}
-			else
-			{
- 				HoDrawTexImage( ShopBoxSellImage1[1],     x+11+6*m, y, 0, 0, 6, 5, 255);
-				HoDrawTexImage( ShopBoxSellImage1[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-
-				if(selected)
-				{
-					HoDrawTexImage( ShopBoxSellImage2[1],     x+11+6*m, y, 0, 0, 6, 5, 255);
-					HoDrawTexImage( ShopBoxSellImage2[7],     x+11+6*m, y+5+(messageHeight*(linecount-1))+14, 0, 3, 6, 5, 255);
-				}
-			}
-		}
-	}
-
-	
-	//중간 뚤린곳...
-     int n; int m; for( n = 0; n < linecount; n++)
-		for( m = 0; m < messageWidth+1; m++)
-		{
-  			if(n == 0)
-			{
-				HoDrawTexImage( BoxImage3[4], x+11+m, y+5,      0, 0,  6, 14, 255);
-			}
-			else
-			{
-				HoDrawTexImage( BoxImage3[4], x+11+m, y+5+(n-1)*messageHeight+14, 0, 0,  6, 16, 255);
-			}
-		}
-
+	HoDrawLabelFrame(ShopBoxSellImage1, ShopBoxSellImage2, BoxImage3[4], x, y, messageWidth, messageHeight*(linecount-1)+14,
+		MessageFrameSelectFlag == TRUE || tailFlag == TRUE, tailFlag, selected);
 	lpD3DDevice->EndScene();
 }
 

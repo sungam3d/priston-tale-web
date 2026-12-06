@@ -35,7 +35,12 @@
 // g_smClipWidthMul (fONE = 1.0) widens the planes by (4/3)/aspect; it is exactly 1.0 at 4:3 and
 // narrower shapes, so those draw exactly as before. Set by SetDxProjection.
 int g_smClipWidthMul = fONE;
-#define SM_CLIPW(v)		( (int)( ( ( (long long)(v) ) << SMSHIFT_PERSPECTIVE_WIDTH ) * g_smClipWidthMul >> FLOATNS ) )
+// Only for the full-screen view (the default shift). A larger shift is a small box of its own
+// - the NPC/target close-up window (DrawEachPlayer) - whose clip already matches its frame at
+// any screen shape; widening it let the close-up model spill over and past its frame.
+#define SM_CLIPW(v)		( SMSHIFT_PERSPECTIVE_WIDTH==RENDCLIP_DEFAULT_SHIFT_PERSPECTIVE_WIDTH ? \
+	(int)( ( ( (long long)(v) ) << SMSHIFT_PERSPECTIVE_WIDTH ) * g_smClipWidthMul >> FLOATNS ) : \
+	(int)( (v) << SMSHIFT_PERSPECTIVE_WIDTH ) )
 
 #define smCLIP_DETAIL			(fONE*8)
 #define smCLIP_DETAIL_SHIFT		(FLOATNS+3)
