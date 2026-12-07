@@ -4,6 +4,8 @@
 
 //땅의사제 인사말 -- 항상 나오는 메시지
 *E_CHAT		"I wish the Wealth of Ground and love will follow your life..."
+//the owner clan line (Bellatra NPCs have it too: keeps the message numbers the same)
+*E_CHAT		"The rookie arena, Ardor, belongs to the best clan of the week."
 
 //아르도르가 현재 진행 중 이거나 참가가 불가능할 때 - 아래 대화들 중 랜덤하게 출력
 *E_CHAT		"You're late! Ardor is going on the battle."	

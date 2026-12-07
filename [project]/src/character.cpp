@@ -4410,7 +4410,7 @@ int smCHAR::Main()
 
 					//달릴때 생기는 먼지
 					if ( (Counter&0x7)==0 && WeatherMode<2) {
-						if ( OnStageField>=0 && StageField[OnStageField]->FieldCode!=rsSOD_FIELD &&
+						if ( OnStageField>=0 && !rsIsSodField(StageField[OnStageField]->FieldCode) &&
 							(StageField[OnStageField]->State==FIELD_STATE_RUIN || 
 							StageField[OnStageField]->State==FIELD_STATE_DESERT) ) {
 
@@ -4892,8 +4892,8 @@ int WarpStartField( int FieldNum , int *mx, int *mz )
 
 					if ( OnStageField>=0 && ReStartOptionIndex==RESTART_FEILD ) {
 						//필드에서 재시작
-						if ( StageField[OnStageField]->FieldCode==rsSOD_FIELD ) 
-							WarpFieldNearPos( rsSOD_VILLAGE , pX, pZ , &x, &z );
+						if ( rsIsSodField(StageField[OnStageField]->FieldCode) ) 
+							WarpFieldNearPos( rsSodVillageOfField(StageField[OnStageField]->FieldCode) , pX, pZ , &x, &z );
 						else 
 							WarpFieldNearPos( StageField[OnStageField]->FieldCode , pX, pZ , &x, &z );
 
@@ -5032,7 +5032,7 @@ int WarpStartField( int FieldNum , int *mx, int *mz )
 				if ( MotionInfo->State==CHRMOTION_STATE_EAT ) {
 					if ( UseEtherCoreCode ) {
 						if ( OnStageField<0 || 
-							( StageField[OnStageField]->FieldCode!=rsSOD_FIELD && StageField[OnStageField]->FieldCode!=QUEST_ARENA_FIELD ) ) {
+							( !rsIsSodField(StageField[OnStageField]->FieldCode) && StageField[OnStageField]->FieldCode!=QUEST_ARENA_FIELD ) ) {
 
 							//필드 시작 ( 귀환용 )
 							switch( UseEtherCoreCode ) {
@@ -17027,7 +17027,7 @@ int scITEM::Draw()
 
 
 	//SOD 필드의 특정 아이템의 경우 크기변형으로 강조
-	if ( lpCurPlayer->OnStageField>=0 && StageField[ lpCurPlayer->OnStageField ]->FieldCode==rsSOD_FIELD ) {
+	if ( lpCurPlayer->OnStageField>=0 && rsIsSodField(StageField[ lpCurPlayer->OnStageField ]->FieldCode) ) {
 		if ( (ItemCode&sinITEM_MASK2)==sinPM1 || (ItemCode&sinITEM_MASK2)==sinSD2 ) {
 			
 			scale = (dwPlayTime>>2)&0x1FF;

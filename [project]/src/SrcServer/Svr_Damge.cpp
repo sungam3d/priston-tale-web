@@ -620,11 +620,12 @@ if ( lpPlayInfo->AdminMode>2 )
 
 						if ( lpChar->smMonsterInfo.EventNPC ) {
 							if ( lpChar->smMonsterInfo.EventNPC==5 ) {
-								//SOD 회계사
+								//SOD 회계사 (Karina: in Ricarten she is Ardor's, elsewhere Bellatra's)
+								lpPlayInfo->SodKarinaArena = ( rsServerConfig.SodRookie && (int)lpPlayInfo->Position.Area==rsSOD2_VILLAGE ) ? 1 : 0;
 								smTransCommand.size = sizeof( smTRANS_COMMAND );
 								smTransCommand.code = smTRANSCODE_OPEN_COLLECT;
 								smTransCommand.WParam = 5;
-								smTransCommand.LParam = 0;
+								smTransCommand.LParam = lpPlayInfo->SodKarinaArena;
 								smTransCommand.SParam = 0;
 								lpsmSock->Send2( (char *)&smTransCommand , smTransCommand.size , TRUE );
 							}

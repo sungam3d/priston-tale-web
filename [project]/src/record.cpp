@@ -2387,7 +2387,7 @@ int rsRECORD_DBASE::SendRecordDataToClient( rsPLAYINFO *lpPlayInfo , char *szNam
 
 
 	//SoD장 시작 보정
-	if ( lpTransRecord->GameSaveInfo.PlayStageNum==rsSOD_FIELD ) lpTransRecord->GameSaveInfo.PlayStageNum = rsSOD_VILLAGE;
+	if ( rsIsSodField(lpTransRecord->GameSaveInfo.PlayStageNum) ) lpTransRecord->GameSaveInfo.PlayStageNum = rsSodVillageOfField(lpTransRecord->GameSaveInfo.PlayStageNum);
 	if ( lpTransRecord->GameSaveInfo.PlayStageNum==QUEST_ARENA_FIELD ) {	//대전 격투장
 		if ( JOB_IS_TEMPSKRON(lpTransRecord->smCharInfo.JOB_CODE) )
 			lpTransRecord->GameSaveInfo.PlayStageNum = START_FIELD_NUM;
@@ -3597,7 +3597,7 @@ int rsRECORD_DBASE::SendUserDataToClient( char *szID , smWINSOCK *lpsmSock , cha
 					else
 						lpCharInfo->StartField =TransRecordData.GameSaveInfo.PlayStageNum;
 
-					if ( lpCharInfo->StartField==rsSOD_FIELD ) lpCharInfo->StartField = rsSOD_VILLAGE;
+					if ( rsIsSodField(lpCharInfo->StartField) ) lpCharInfo->StartField = rsSodVillageOfField(lpCharInfo->StartField);
 					if ( lpCharInfo->StartField==QUEST_ARENA_FIELD ) {
 						if ( JOB_IS_TEMPSKRON(lpCharInfo->JOB_CODE) )
 							lpCharInfo->StartField = START_FIELD_NUM;

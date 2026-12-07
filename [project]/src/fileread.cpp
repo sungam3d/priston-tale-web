@@ -2291,6 +2291,57 @@ int SetServerConfig( char *decode , char *lpPoint )
 		rsServerConfig.ClanMarkVice = TRUE;
 		flag++;
 	}
+	// SOD settings (sod.md): two arenas, Bellatra (Navisko) and the Ricarten rookie arena
+	if ( !flag && lstrcmpi( decode , "*SOD_ROOKIE" )==0 ) {
+		p=fileread_GetWord(strBuff,p);
+		rsServerConfig.SodRookie = strBuff[0] ? atoi( strBuff ) : 1;
+		flag++;
+	}
+	if ( !flag && lstrcmpi( decode , "*SOD_HOURS" )==0 ) {
+		// a list of real hours, e.g. "*SOD_HOURS 0-6 12-18" or "*SOD_HOURS 20 21 22"
+		ZeroMemory( rsServerConfig.SodHours , sizeof(rsServerConfig.SodHours) );
+		while ( 1 ) {
+			p=fileread_GetWord(strBuff,p);
+			if ( !strBuff[0] ) break;
+			int h0 = atoi( strBuff ) , h1 = h0;
+			char *lpDash = strchr( strBuff , '-' );
+			if ( lpDash ) h1 = atoi( lpDash+1 )-1;		// "12-18" = 12:00 to 18:00
+			for ( int h=h0; h<=h1; h++ ) if ( h>=0 && h<24 ) rsServerConfig.SodHours[h] = 1;
+		}
+		flag++;
+	}
+	if ( !flag && lstrcmpi( decode , "*SOD_SEASON_END" )==0 ) {
+		// "*SOD_SEASON_END <0 Sunday - 6 Saturday> <hour>", or "*SOD_SEASON_END off"
+		p=fileread_GetWord(strBuff,p);
+		if ( lstrcmpi( strBuff , "off" )==0 ) rsServerConfig.SodSeasonDay = -1;
+		else if ( strBuff[0] ) rsServerConfig.SodSeasonDay = atoi( strBuff )%7;
+		p=fileread_GetWord(strBuff,p);
+		if ( strBuff[0] ) rsServerConfig.SodSeasonHour = atoi( strBuff )%24;
+		flag++;
+	}
+	{
+		static const struct { const char *szKey; int *lpValue; int Min; } SodKeys[] = {
+			{ "*SOD_LEVEL"					, &rsServerConfig.SodLevel[0]		, 1 },
+			{ "*SOD_ROOKIE_LEVEL"			, &rsServerConfig.SodLevel[1]		, 1 },
+			{ "*SOD_FEE_PER_LEVEL"			, &rsServerConfig.SodFeePerLevel[0]	, 0 },
+			{ "*SOD_ROOKIE_FEE_PER_LEVEL"	, &rsServerConfig.SodFeePerLevel[1]	, 0 },
+			{ "*SOD_ENTRY_HOUR"				, &rsServerConfig.SodEntryHour[0]	, 0 },
+			{ "*SOD_ROOKIE_ENTRY_HOUR"		, &rsServerConfig.SodEntryHour[1]	, 0 },
+			{ "*SOD_TEAM_LEVELS"			, &rsServerConfig.SodTeamLevels[0]	, 1 },
+			{ "*SOD_ROOKIE_TEAM_LEVELS"		, &rsServerConfig.SodTeamLevels[1]	, 1 },
+			{ "*SOD_ANNOUNCE"				, &rsServerConfig.SodAnnounce		, 0 },
+		};
+		for ( int k=0; !flag && k<(int)(sizeof(SodKeys)/sizeof(SodKeys[0])); k++ ) {
+			if ( lstrcmpi( decode , SodKeys[k].szKey )==0 ) {
+				pb=p;p=fileread_GetWord(strBuff,p);if(strBuff[0]==34)p=GetString(strBuff,pb);
+				if ( strBuff[0] ) {
+					*SodKeys[k].lpValue = atoi( strBuff );
+					if ( *SodKeys[k].lpValue<SodKeys[k].Min ) *SodKeys[k].lpValue = SodKeys[k].Min;
+				}
+				flag++;
+			}
+		}
+	}
 	{
 		static const struct { const char *szKey; int *lpValue; int Min; } ClanKeys[] = {
 			{ "*CLAN_MAKE_MONEY"	, &rsServerConfig.ClanMakeMoney		, 0 },
@@ -2960,6 +3011,19 @@ smCONFIG *smConfigDecode( char *iniFile  )
 	rsServerConfig.ClanMaxMembers = 0;
 	rsServerConfig.ClanMinCount = 6;		// the original game's rule: 6 members, 10 days
 	rsServerConfig.ClanRemoveDays = 10;
+	// SOD (sod.md): Bellatra 80+, the Ricarten rookie arena 40-79, Level x 300 gold, entry at
+	// daybreak (game hour 4), seasons close Sunday 21:00 server time
+	rsServerConfig.SodLevel[0] = 80;
+	rsServerConfig.SodLevel[1] = 40;
+	rsServerConfig.SodFeePerLevel[0] = 300;
+	rsServerConfig.SodFeePerLevel[1] = 300;
+	rsServerConfig.SodEntryHour[0] = 4;
+	rsServerConfig.SodEntryHour[1] = 4;
+	rsServerConfig.SodTeamLevels[0] = 549;
+	rsServerConfig.SodTeamLevels[1] = 549;
+	rsServerConfig.SodSeasonDay = 0;
+	rsServerConfig.SodSeasonHour = 21;
+	rsServerConfig.SodAnnounce = 1;
 
 
 	////////////////////////// 디버그 모드 설정 //////////////////////
@@ -6806,10 +6870,17 @@ int MotionKeyWordDecode( DWORD dwCode, smMODELINFO *lpMODELINFO )
 
 //######################################################################################
 //SOD벨라트라 몬스터 설정 불러오기
-int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char *szSodText , int *SodScoreDiv )
+int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char *szSodText , int *SodScoreDiv , const char *szKey )
 {
 
 	FILE	*fp;
+	// keys are *<szKey>_TAX, _TEXT, _DIVSCORE, _MONSTER: BELATRA (bellatra.ini) or ARDOR (ardor.ini)
+	char szKeyTax[40] , szKeyText[40] , szKeyDiv[40] , szKeyMon[40];
+	if ( !szKey || !szKey[0] ) szKey = "BELATRA";
+	wsprintf( szKeyTax , "*%s_TAX" , szKey );
+	wsprintf( szKeyText , "*%s_TEXT" , szKey );
+	wsprintf( szKeyDiv , "*%s_DIVSCORE" , szKey );
+	wsprintf( szKeyMon , "*%s_MONSTER" , szKey );
 	char strBuff[256];
 	char *p;
 	char *pb;
@@ -6865,7 +6936,7 @@ int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char
 		NextFlag = 0;
 
 		///////////////// 세율 ///////////////////////
-		if ( lstrcmpi( decode , "*BELATRA_TAX" )==0 ) {
+		if ( lstrcmpi( decode , szKeyTax )==0 ) {
 
 			pb=p;p=fileread_GetWord(strBuff,p);if(strBuff[0]==34)p=GetString(strBuff,pb);
 			if ( strBuff[0] ) m_SodTax = atoi( strBuff );
@@ -6875,7 +6946,7 @@ int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char
 
 
 		///////////////// 설명 ///////////////////////
-		if ( !NextFlag && lstrcmpi( decode , "*BELATRA_TEXT" )==0 ) {
+		if ( !NextFlag && lstrcmpi( decode , szKeyText )==0 ) {
 
 			pb=p;p=fileread_GetWord(strBuff,p);if(strBuff[0]==34)p=GetString(strBuff,pb);
 			lstrcpy( m_szSodText , strBuff );
@@ -6884,7 +6955,7 @@ int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char
 		}
 
 		///////////////// 설명 ///////////////////////
-		if ( !NextFlag && lstrcmpi( decode , "*BELATRA_DIVSCORE" )==0 ) {
+		if ( !NextFlag && lstrcmpi( decode , szKeyDiv )==0 ) {
 
 			pb=p;p=fileread_GetWord(strBuff,p);if(strBuff[0]==34)p=GetString(strBuff,pb);
 			if ( strBuff[0] ) m_SodScoreDiv = atoi( strBuff );
@@ -6894,7 +6965,7 @@ int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char
 
 
 		///////////////// 몬스터 ///////////////////////
-		if ( !NextFlag && lstrcmpi( decode , "*BELATRA_MONSTER" )==0 ) {
+		if ( !NextFlag && lstrcmpi( decode , szKeyMon )==0 ) {
 			if ( hcRoundCount<rsHARDCORE_COUNT_END ) {
 				pb=p;p=fileread_GetWord(strBuff,p);if(strBuff[0]==34)p=GetString(strBuff,pb);		//1st 몬스터
 				lstrcpy( hcMonster[hcRoundCount].hCoreMonster1.szName , strBuff );

@@ -46,6 +46,7 @@
 #include "..\\damage.h"
 
 #include "..\\ClanInGame.h"			// in-game clans (no clan website / SQL)
+#include "SodScore.h"					// SOD points ledger, seasons, clan ownership and tax
 
 //#define	_BELLATRA_OLD_VERSION
 //#define	_BELLATRA_OLD_VERSION_NOMOEY
@@ -4111,7 +4112,9 @@ POINT3D	rsHardCoreEventOpenPos[4] = {
 */
 
 
-POINT3D	rsHardCoreEventOpenPos[7][3] = {
+// Bellatra's rooms (field 30). The rookie arena (field 73 sod-2) is the same map moved by
+// rsSOD2_SHIFT_X/Y/Z (every vertex of sod-2.smd is sod-1's + that, checked 2026-12-06).
+static const POINT3D	rsSodRoomsBellatra[7][3] = {
 	{	//경기장 1
 		{ 18967,  1154,	3055 },
 		{ 19995,  1154,	2134 },
@@ -4174,7 +4177,110 @@ int	rsSod_RoundRoomTable[4][8] = {
 
 
 //int rsHardCoreEventArea[4] = { 21000 , 23000, -60 , 1100 };
-int rsHardCoreEventArea[4] = { 18516 , 25715, 1541 , 7178 };
+static const int rsSodAreaBellatra[4] = { 18516 , 25715, 1541 , 7178 };
+
+#define	rsSOD2_SHIFT_X		(-427)
+#define	rsSOD2_SHIFT_Y		(-805)
+#define	rsSOD2_SHIFT_Z		10441
+
+// The two arenas. Their state used to be globals; those names are now macros on lpSod (the arena
+// being worked on), so the old code reads and writes the selected arena's copy. Every way into the
+// SOD code (the arena tick, NPCs, entry, kills, items, chat commands) selects the arena first.
+rsSOD_ARENA	rsSodArena[ rsSOD_ARENA_MAX ];
+rsSOD_ARENA	*lpSod = &rsSodArena[0];
+
+#define	rsHardCoreEventOpenPos		(lpSod->OpenPos)
+#define	rsHardCoreEventArea			(lpSod->Area)
+
+static int rsSodArenaInit = 0;
+static void rsSodInitArenaPlaces()
+{
+	int a , r , c;
+	if ( rsSodArenaInit ) return;
+	rsSodArenaInit = TRUE;
+	for ( a=0; a<rsSOD_ARENA_MAX; a++ ) {
+		rsSOD_ARENA *s = &rsSodArena[a];
+		int dx = a ? rsSOD2_SHIFT_X : 0 , dy = a ? rsSOD2_SHIFT_Y : 0 , dz = a ? rsSOD2_SHIFT_Z : 0;
+		s->Arena = a;
+		s->Field = a ? rsSOD2_FIELD : rsSOD_FIELD;
+		s->Village = a ? rsSOD2_VILLAGE : rsSOD_VILLAGE;
+		s->szName = a ? "Ardor" : "Bellatra";
+		s->szIni = a ? "Bellatra\\ardor.ini" : "Bellatra\\bellatra.ini";
+		s->szIniKey = a ? "ARDOR" : "BELATRA";
+		for ( r=0; r<7; r++ ) for ( c=0; c<3; c++ ) {
+			s->OpenPos[r][c].x = rsSodRoomsBellatra[r][c].x+dx;
+			s->OpenPos[r][c].y = rsSodRoomsBellatra[r][c].y+dy;
+			s->OpenPos[r][c].z = rsSodRoomsBellatra[r][c].z+dz;
+		}
+		s->Area[0] = rsSodAreaBellatra[0]+dx;
+		s->Area[1] = rsSodAreaBellatra[1]+dx;
+		s->Area[2] = rsSodAreaBellatra[2]+dz;
+		s->Area[3] = rsSodAreaBellatra[3]+dz;
+		s->Height = rsSodRoomsBellatra[0][0].y+dy;
+	}
+}
+
+rsSOD_ARENA *rsSodSelect( int Arena )
+{
+	rsSodInitArenaPlaces();
+	if ( Arena<0 || Arena>=rsSOD_ARENA_MAX ) Arena = 0;
+	lpSod = &rsSodArena[Arena];
+	return lpSod;
+}
+
+int rsSodArenaOfField( int FieldCode )
+{
+	if ( FieldCode==rsSOD_FIELD ) return 0;
+	if ( FieldCode==rsSOD2_FIELD ) return 1;
+	return -1;
+}
+
+int rsSodVillageOfField( int FieldCode )
+{
+	if ( FieldCode==rsSOD_FIELD ) return rsSOD_VILLAGE;
+	if ( FieldCode==rsSOD2_FIELD ) return rsSOD2_VILLAGE;
+	return FieldCode;
+}
+
+int rsSodFieldOfArena( int Arena )
+{
+	return Arena==1 ? rsSOD2_FIELD : rsSOD_FIELD;
+}
+
+// Inside one arena's box of rooms. x/y/z are fixed-point world positions (as players and monsters
+// keep them). The old check also compared y (fixed-point) with the floor height in world units,
+// which every position passed, so it is left out. The box ignores the map: for players use
+// rsSodPlayerIn(), which also checks they are on the arena's field.
+int rsCheckSodArenaArea( int Arena , int x, int y, int z )
+{
+	rsSodInitArenaPlaces();
+	if ( Arena<0 || Arena>=rsSOD_ARENA_MAX ) return FALSE;
+	rsSOD_ARENA *s = &rsSodArena[Arena];
+	int mx = x>>FLOATNS , mz = z>>FLOATNS;
+	return s->Area[0]<mx && s->Area[1]>mx && s->Area[2]<mz && s->Area[3]>mz;
+}
+
+int rsGetSoD_AreaCodeArena( int Arena , int x, int y, int z )
+{
+	int mx = x>>FLOATNS , mz = z>>FLOATNS , cnt;
+	if ( rsCheckSodArenaArea( Arena , x , y , z )==FALSE ) return -1;
+	rsSOD_ARENA *s = &rsSodArena[Arena];
+	for ( cnt=0; cnt<7; cnt++ ) {
+		if ( mx>s->OpenPos[cnt][0].x && mx<s->OpenPos[cnt][1].x &&
+			mz>s->OpenPos[cnt][1].z && mz<s->OpenPos[cnt][0].z ) return cnt;
+	}
+	return -1;
+}
+
+int rsGetSodRoomCenter( int Arena , int Room , int *x , int *y , int *z )
+{
+	rsSodInitArenaPlaces();
+	if ( Arena<0 || Arena>=rsSOD_ARENA_MAX || Room<0 || Room>=7 ) return FALSE;
+	*x = rsSodArena[Arena].OpenPos[Room][2].x;
+	*y = rsSodArena[Arena].OpenPos[Room][2].y;
+	*z = rsSodArena[Arena].OpenPos[Room][2].z;
+	return TRUE;
+}
 
 /*
 //플레이어 시작 위치
@@ -4186,35 +4292,58 @@ int	rsHardCoreEventInterLineZ = -32*fONE;
 int	rsHardCoreEventInterLineZ2 = -64*fONE;
 int	rsHardCoreEventPosY = (950-32)*fONE;
 int	rsHardCoreEventOutLineZ = -600*fONE;		//-760*fONE;
-int	rsHardCoreEvent_TicketHour = 4;
 
-DWORD	dwHardCoreEvent_OutTime;
+int	rsHardCoreEventMode = 0;			//시간별 SOD 가능유무 (both arenas: the real-time windows)
 
-int	rsEventTicketCount;
-int	rsEventTicketLevel[4];
+// the selected arena's state (see rsSOD_ARENA in onserver.h)
+#define	rsHardCoreEvent_TicketHour	(lpSod->TicketHour)
+#define	dwHardCoreEvent_OutTime		(lpSod->dwOutTime)
+#define	rsEventTicketCount			(lpSod->TicketCount)
+#define	rsEventTicketLevel			(lpSod->TicketLevel)
+#define	rsHardCoreEventTimeOver		(lpSod->TimeOver)
+#define	rsEVENT_TICKET_LEVEL_TOTAL	(rsServerConfig.SodTeamLevels[lpSod->Arena])
+#define	rsSodUser					(lpSod->User)
+#define	rsSodUserCount				(lpSod->UserCount)
+#define	rsTransSodTime				(lpSod->dwTransTime)
+#define	dwSoD_DelayTime				(lpSod->dwDelayTime)
+#define	rsSodTeamScore				(lpSod->TeamScore)
+#define	rsSodTeamRank				(lpSod->TeamRank)
+#define	sHCoreEvent_Bellatra		(lpSod->Table)
+#define	sHCoreEvent					(lpSod->lpTable)
+#define	hCoreMonsters				(lpSod->Monsters)
+#define	TransSodResult				(lpSod->Result)
+#define	TransSodResult_RealTime		(lpSod->ResultRealTime)
+#define	TransSodResult_Round		(lpSod->ResultRound)
+#define	dwSodRealScore_Time			(lpSod->dwRealScoreTime)
+#define	rsHardCoreEvent_Count		(lpSod->Count)
+#define	rsHardCoreEvent_MonsterMax	(lpSod->MonsterMax)
+#define	rsHardCoreBoss				(lpSod->lpBoss)
+#define	rsHardCoreEvent_OpenBoss	(lpSod->OpenBoss)
+#define	rsHardCoreEvent_OpenCount	(lpSod->OpenCount)
+#define	rsHardCoreEvent_TotalUser	(lpSod->TotalUser)
+#define	rsSoD_StartCode				(lpSod->StartCode)
+#define	rsSOD_Tax					(lpSod->Tax)
+#define	rsSOD_Text					(lpSod->szText)
+#define	rsSOD_ScoreDiv				(lpSod->ScoreDiv)
 
-int	rsHardCoreEventMode = 0;			//시간별 SOD 가능유무
-int	rsHardCoreEventTimeOver = 0;		//시간종료 유무
-
-#define	rsEVENT_TICKET_LEVEL_TOTAL		549
-
-
-struct	sSOD_USER {
-	rsPLAYINFO	*lpPlayInfo;
-	DWORD		dwConnCode;
-	DWORD		Temp[4];
-};
-
-#define	rsSOD_USER_MAX	120
 #define	rsSOD_UPDATE_TIME	6000
 
-sSOD_USER	rsSodUser[ rsSOD_USER_MAX ];		//Sod 유저 포인터 정보
-int	rsSodUserCount;
-DWORD	rsTransSodTime =0;
-DWORD	dwSoD_DelayTime = 0;			//SoD 각 라운드별 대기 시간 (각각의 연출대기)
+// A player is in the selected arena: on its field (Position.Area = the client's field code) and
+// inside its box of rooms.
+static int rsSodPlayerIn( rsPLAYINFO *lpPlayInfo )
+{
+	if ( (int)lpPlayInfo->Position.Area!=lpSod->Field ) return FALSE;
+	return rsCheckSodArenaArea( lpSod->Arena , lpPlayInfo->Position.x , lpPlayInfo->Position.y , lpPlayInfo->Position.z );
+}
 
-int	rsSodTeamScore[4];		//Sod 팀 득점값
-int	rsSodTeamRank[4];		//Sod 팀 순위
+// A player taking part in the selected arena's run
+#define	rsSodInRun(lpPI)	( (lpPI)->lpsmSock && (lpPI)->EventMode==rsHARDCORE_EVENT_FLAG && (lpPI)->SodArena==lpSod->Arena )
+
+int rsSodPlayerArena( rsPLAYINFO *lpPlayInfo )
+{
+	if ( lpPlayInfo->EventMode!=rsHARDCORE_EVENT_FLAG ) return -1;
+	return ( lpPlayInfo->SodArena>=0 && lpPlayInfo->SodArena<rsSOD_ARENA_MAX ) ? lpPlayInfo->SodArena : 0;
+}
 
 #ifdef	_W_SERVER
 
@@ -4334,41 +4463,27 @@ sHCORE_MONSTER	sHCoreEvent3[] = {
 };
 */
 
-sHCORE_MONSTER	sHCoreEvent_Bellatra[3][hCORE_ROUND_MAX];
-sHCORE_MONSTER	*sHCoreEvent = sHCoreEvent2;
+// (sHCoreEvent_Bellatra, sHCoreEvent, hCoreMonsters, TransSodResult*, rsHardCoreEvent_Count/
+// MonsterMax/OpenBoss/OpenCount/TotalUser, rsHardCoreBoss, rsSoD_StartCode, rsSOD_Tax/Text/ScoreDiv
+// are each arena's own now: macros on lpSod above. These are the defaults.)
+#define	rsSOD_TAX_DEFAULT	5		//세율(기본 5%)
 
-_sHCORE_MONSTER	hCoreMonsters[5];
-
-TRANS_SOD_RESULT	TransSodResult;
-TRANS_SOD_RESULT	TransSodResult_RealTime[5];
-TRANS_SOD_RESULT	TransSodResult_Round;
-
-int	rsHardCoreEvent_Count;
-int rsHardCoreEvent_MonsterMax;
-
-smCHAR_INFO	*rsHardCoreBoss;
-int rsHardCoreEvent_OpenBoss[8];
-int rsHardCoreEvent_OpenCount[8];
-
-int	rsHardCoreEvent_TotalUser;
-int	rsSoD_StartCode;
-int	rsSOD_Tax = 5;		//세율(기본 5%)
-char rsSOD_Text[256] = { 0, };		//SOD 몬스터 배치 설명서
+int	rsOpen_SODConfig();			// below: the selected arena's ini (Bellatra\bellatra.ini / ardor.ini)
 
 #ifdef _LANGUAGE_ENGLISH
 
 #ifdef _BELLATRA_OLD_VERSION
-int	rsSOD_ScoreDiv = 35;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
+static int	rsSOD_ScoreDivDefault = 35;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
 #else
-int	rsSOD_ScoreDiv = 30;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
+static int	rsSOD_ScoreDivDefault = 30;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
 #endif
 
 #else
 
 #ifdef _BELLATRA_OLD_VERSION
-int	rsSOD_ScoreDiv = 18;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
+static int	rsSOD_ScoreDivDefault = 18;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
 #else
-int	rsSOD_ScoreDiv = 15;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
+static int	rsSOD_ScoreDivDefault = 15;			//SOD 점수 경험치를 나누는 값 (기본 18 - 숫자가 작을수로 점수 높음)
 #endif
 
 #endif
@@ -4391,9 +4506,17 @@ int	rsInitHardCoreEvent()
 	int cnt,cnt2;
 	int total;
 
-	rsHardCoreEvent_Count = 0;
-	rsHardCoreEvent_TotalUser = 0;
+	// the built-in monster tables are resolved once (through arena 0's table pointer), then
+	// every arena starts from them; each arena's ini replaces them when its run starts
+	rsSodSelect( 0 );
+	ZeroMemory( rsSodArena , sizeof(rsSodArena) );
+	rsSodArenaInit = FALSE;
+	rsSodSelect( 0 );
 
+	// level ranges: Bellatra from *SOD_LEVEL up; the rookie arena from *SOD_ROOKIE_LEVEL to one below
+	rsServerConfig.SodLevelMax[0] = 0;
+	rsServerConfig.SodLevelMax[1] = rsServerConfig.SodLevel[0]-1;
+	if ( rsServerConfig.SodLevel[1]>rsServerConfig.SodLevelMax[1] ) rsServerConfig.SodLevel[1] = rsServerConfig.SodLevelMax[1];
 
 	sHCoreEvent = sHCoreEvent1;
 	cnt = 0;
@@ -4519,38 +4642,44 @@ int	rsInitHardCoreEvent()
 		cnt++;
 	}
 
-	memcpy( sHCoreEvent_Bellatra[0] , sHCoreEvent1 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
-	memcpy( sHCoreEvent_Bellatra[1] , sHCoreEvent2 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
-	memcpy( sHCoreEvent_Bellatra[2] , sHCoreEvent3 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
+	for ( int a=0; a<rsSOD_ARENA_MAX; a++ ) {
+		rsSodSelect( a );
 
-	memcpy( &hCoreMonsters[0] , &sHCoreEvent[0].hCoreMonster1 , sizeof(_sHCORE_MONSTER) );
-	memcpy( &hCoreMonsters[1] , &sHCoreEvent[0].hCoreMonster2 , sizeof(_sHCORE_MONSTER) );
-	memcpy( &hCoreMonsters[2] , &sHCoreEvent[0].hCoreMonster3 , sizeof(_sHCORE_MONSTER) );
-	memcpy( &hCoreMonsters[3] , &sHCoreEvent[0].hCoreMonster4 , sizeof(_sHCORE_MONSTER) );
-	memcpy( &hCoreMonsters[4] , &sHCoreEvent[0].hCoreMonsterBoss , sizeof(_sHCORE_MONSTER) );
-	rsEventTicketCount = 0;
+		memcpy( sHCoreEvent_Bellatra[0] , sHCoreEvent1 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
+		memcpy( sHCoreEvent_Bellatra[1] , sHCoreEvent2 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
+		memcpy( sHCoreEvent_Bellatra[2] , sHCoreEvent3 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
+		sHCoreEvent = sHCoreEvent_Bellatra[0];
 
-	rsEventTicketLevel[0] = 0;
-	rsEventTicketLevel[1] = 0;
-	rsEventTicketLevel[2] = 0;
-	rsEventTicketLevel[3] = 0;
+		memcpy( &hCoreMonsters[0] , &sHCoreEvent[0].hCoreMonster1 , sizeof(_sHCORE_MONSTER) );
+		memcpy( &hCoreMonsters[1] , &sHCoreEvent[0].hCoreMonster2 , sizeof(_sHCORE_MONSTER) );
+		memcpy( &hCoreMonsters[2] , &sHCoreEvent[0].hCoreMonster3 , sizeof(_sHCORE_MONSTER) );
+		memcpy( &hCoreMonsters[3] , &sHCoreEvent[0].hCoreMonster4 , sizeof(_sHCORE_MONSTER) );
+		memcpy( &hCoreMonsters[4] , &sHCoreEvent[0].hCoreMonsterBoss , sizeof(_sHCORE_MONSTER) );
 
-	rsHardCoreEvent_MonsterMax = 40;
+		rsHardCoreEvent_Count = 0;
+		rsHardCoreEvent_TotalUser = 0;
+		rsEventTicketCount = 0;
+		rsEventTicketLevel[0] = 0;
+		rsEventTicketLevel[1] = 0;
+		rsEventTicketLevel[2] = 0;
+		rsEventTicketLevel[3] = 0;
+		rsHardCoreEvent_TicketHour = rsServerConfig.SodEntryHour[a];
 
-	rsSoD_StartCode = (ServerNameCode<<24)|((tServerTime)&0xFFFFFF);		//SoD 고유번호 생성
+		rsHardCoreEvent_MonsterMax = 40;
+		rsSOD_Tax = rsSOD_TAX_DEFAULT;
+		rsSOD_ScoreDiv = rsSOD_ScoreDivDefault;
 
-	ZeroMemory( &TransSodResult , sizeof(TRANS_SOD_RESULT) );
-	ZeroMemory( &TransSodResult_RealTime[0] , sizeof(TRANS_SOD_RESULT) );
-	ZeroMemory( &TransSodResult_RealTime[1] , sizeof(TRANS_SOD_RESULT) );
-	ZeroMemory( &TransSodResult_RealTime[2] , sizeof(TRANS_SOD_RESULT) );
-	ZeroMemory( &TransSodResult_RealTime[3] , sizeof(TRANS_SOD_RESULT) );
-	ZeroMemory( &TransSodResult_RealTime[4] , sizeof(TRANS_SOD_RESULT) );
-	ZeroMemory( &TransSodResult_Round , sizeof(TRANS_SOD_RESULT) );
+		rsSoD_StartCode = (ServerNameCode<<24)|((tServerTime+a)&0xFFFFFF);		//SoD 고유번호 생성
 
-	ZeroMemory( rsSodTeamScore , sizeof(int)*4 );
-	ZeroMemory( rsSodUser , sizeof(sSOD_USER)*rsSOD_USER_MAX );
-	rsSodUserCount = 0;
+		rsSodUserCount = 0;
+		// (results, team scores and the user list start zeroed: ZeroMemory( rsSodArena ) above)
 
+		// the arena's monster list now, so a wrong monster name shows in the log at start-up
+		rsOpen_SODConfig();
+	}
+	rsSodSelect( 0 );
+
+	SodLedger_Init();				// the SOD ledger: totals, seasons, owner clans (SodScore.cpp)
 
 	return TRUE;
 }
@@ -4561,7 +4690,10 @@ int	rsOpen_SODConfig()
 
 	int cnt,cnt2;
 
-	if ( Open_SODConfig( "Bellatra\\bellatra.ini" , sHCoreEvent_Bellatra[0] , &rsSOD_Tax , rsSOD_Text , &rsSOD_ScoreDiv )==0 ) {
+	// the selected arena's ini: Bellatra\bellatra.ini (*BELATRA_...) or Bellatra\ardor.ini (*ARDOR_...)
+	if ( Open_SODConfig( (char *)lpSod->szIni , sHCoreEvent_Bellatra[0] , &rsSOD_Tax , rsSOD_Text , &rsSOD_ScoreDiv , lpSod->szIniKey )==0 ) {
+		if ( !lpSod->ConfigLoaded ) SodLedger_Log( "%s: %s missing or under 8 *%s_MONSTER lines - built-in monster lists used" , lpSod->szName , lpSod->szIni , lpSod->szIniKey );
+		lpSod->ConfigLoaded = TRUE;
 		memcpy( sHCoreEvent_Bellatra[0] , sHCoreEvent1 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
 		memcpy( sHCoreEvent_Bellatra[1] , sHCoreEvent2 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
 		memcpy( sHCoreEvent_Bellatra[2] , sHCoreEvent3 , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
@@ -4609,6 +4741,20 @@ int	rsOpen_SODConfig()
 
 		cnt++;
 	}
+
+	// names the server doesn't know spawn nothing (the arena's own spawn monster fills in): log them
+	// once per server start. Monster names are the Korean *이름 of GameServer\Monster\*.inf.
+	if ( !lpSod->ConfigLoaded ) {
+		for ( cnt=0; cnt<rsHARDCORE_COUNT_END; cnt++ ) {
+			_sHCORE_MONSTER *lpM[5] = { &sHCoreEvent[cnt].hCoreMonster1 , &sHCoreEvent[cnt].hCoreMonster2 ,
+				&sHCoreEvent[cnt].hCoreMonster3 , &sHCoreEvent[cnt].hCoreMonster4 , &sHCoreEvent[cnt].hCoreMonsterBoss };
+			for ( cnt2=0; cnt2<5; cnt2++ )
+				if ( lpM[cnt2]->szName[0] && !lpM[cnt2]->lpCharInfo )
+					SodLedger_Log( "%s: %s round %d: unknown monster \"%s\"" , lpSod->szName , lpSod->szIni , cnt+1 , lpM[cnt2]->szName );
+		}
+		SodLedger_Log( "%s: %s loaded (tax %d%%, score = exp / %d)" , lpSod->szName , lpSod->szIni , rsSOD_Tax , rsSOD_ScoreDiv );
+	}
+	lpSod->ConfigLoaded = TRUE;
 
 	memcpy( sHCoreEvent_Bellatra[1] , sHCoreEvent , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
 	memcpy( sHCoreEvent_Bellatra[2] , sHCoreEvent , sizeof(sHCORE_MONSTER)*hCORE_ROUND_MAX );
@@ -4670,6 +4816,35 @@ int rsSetSodTeamRank()
 	return TRUE;
 }
 
+// place 1-4 of a team in the selected arena (after rsSetSodTeamRank)
+static int rsSodTeamPlace( int Team )
+{
+	int cnt;
+	for ( cnt=0; cnt<4; cnt++ ) if ( rsSodTeamRank[cnt]==Team ) return cnt+1;
+	return 0;
+}
+
+// this run's score of everybody in the player's clan who is in the same arena run
+static int rsSodClanRunScore( rsPLAYINFO *lpPlayInfo )
+{
+	int cnt , total = 0;
+	if ( !lpPlayInfo->dwClanCode ) return lpPlayInfo->EventScore;
+	for ( cnt=0; cnt<CONNECTMAX; cnt++ ) {
+		if ( rsSodInRun( &rsPlayInfo[cnt] ) && rsPlayInfo[cnt].dwClanCode==lpPlayInfo->dwClanCode )
+			total += rsPlayInfo[cnt].EventScore;
+	}
+	return total;
+}
+
+// real seconds until the game clock reaches Hour:00
+int rsSodSecondsToGameHour( int Hour )
+{
+	DWORD dwMin = ( GetCurrentTime()-dwOffsetTime )/GAME_WORLDTIME_MIN;
+	int minOfDay = (int)( dwMin%(24*60) );
+	int diff = ( (Hour%24)*60-minOfDay+24*60 )%(24*60);
+	return ( diff*GAME_WORLDTIME_MIN )/1000;
+}
+
 int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharInfo )
 {
 
@@ -4689,6 +4864,17 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 	int cnt,mcnt;
 	int	rnk;
 	int	money;
+	int	tax;
+
+	// the arena of this field: everything below works on its own copy of the SOD state
+	int Arena = rsSodArenaOfField( lpStgArea->lpField->FieldCode );
+	if ( Arena<0 ) return TRUE;
+	if ( Arena==1 && !rsServerConfig.SodRookie ) return TRUE;
+	rsSodSelect( Arena );
+	rsHardCoreEvent_TicketHour = rsServerConfig.SodEntryHour[Arena];
+
+	SodLedger_Tick( Arena , rsHardCoreEventMode && !rsHardCoreEvent_Count &&
+		( (int)dwServ_GameTimeHour==rsHardCoreEvent_TicketHour || (int)dwServ_GameTimeHour==rsHardCoreEvent_TicketHour+1 ) );
 
 	if ( rsHardCoreEventTimeOver ) {
 		if ( rsHardCoreEventMode )
@@ -4737,8 +4923,8 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 		if ( sHCoreEvent[rsHardCoreEvent_Count].State>0 ) {
 			total = 0;
 			for(cnt=0;cnt<CONNECTMAX;cnt++) {
-				if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG ) {
-					if ( rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
+				if ( rsSodInRun( &rsPlayInfo[cnt] ) ) {
+					if ( rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 						if ( total<rsPlayInfo[cnt].EventScore ) 
 							total = rsPlayInfo[cnt].EventScore;
 					}
@@ -4791,8 +4977,8 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 			total2 = 0;
 			totalScore = 0;
 			for(cnt=0;cnt<CONNECTMAX;cnt++) {
-				if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG ) {
-					if ( rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
+				if ( rsSodInRun( &rsPlayInfo[cnt] ) ) {
+					if ( rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 						totalScore += rsPlayInfo[cnt].EventScore;
 						total2++;
 					}
@@ -4802,10 +4988,14 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 			ZeroMemory( &TransSodResult , sizeof(TRANS_SOD_RESULT) );
 
 			for(cnt=0;cnt<CONNECTMAX;cnt++) {
-				if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG ) {
-					if ( rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
+				if ( rsSodInRun( &rsPlayInfo[cnt] ) ) {
+					if ( rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 
 						money = rsPlayInfo[cnt].EventScore-((rsPlayInfo[cnt].EventScore*rsSOD_Tax)/100);		//세금떼고 상금
+						tax = rsPlayInfo[cnt].EventScore-money;
+						// the ledger: this player finished the run (the withheld tax goes to the owner clan)
+						SodLedger_PlayerResult( lpSod->Arena , rsSoD_StartCode , &rsPlayInfo[cnt] , rsPlayInfo[cnt].EventScore ,
+							rsPlayInfo[cnt].EventCount , rsPlayInfo[cnt].SodRound , 0 , money , tax );
 /*
 						wsprintf( TransChatMessage.szMessage , srMsg_104 , money );
 						TransChatMessage.size = 32+lstrlen(TransChatMessage.szMessage);
@@ -4891,9 +5081,15 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 					else {
 						//SOD 결과를 데이타 서버로 보냄
 						rsSend_ResultSOD( &rsPlayInfo[cnt] , 0 , rsPlayInfo[cnt].EventCount , 0 , 0, rsHardCoreEvent_TotalUser , rsSoD_StartCode );
+						// the ledger: entered but not in the arena at the end (died / left): no prize
+						SodLedger_PlayerResult( lpSod->Arena , rsSoD_StartCode , &rsPlayInfo[cnt] , rsPlayInfo[cnt].EventScore ,
+							rsPlayInfo[cnt].EventCount , rsPlayInfo[cnt].SodRound , -1 , 0 , 0 );
 					}
 				}
 			}
+
+			// the ledger: the run is over - clan points, totals, the season table, the winners' notice
+			SodLedger_RunEnd( lpSod->Arena , rsSoD_StartCode , rsHardCoreEvent_TotalUser );
 
 			//SoD 기록을 집계하여 게임한 유저한테 정보 보냄
 			TransSodResult.code = smTRANSCODE_SOD_RESULT;
@@ -4956,8 +5152,8 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 			if ( rsHardCoreEvent_Count==3 || rsHardCoreEvent_Count==6 ) {
 				//위치변경
 				for(cnt=0;cnt<CONNECTMAX;cnt++) {
-					if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG ) {
-						if ( rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
+					if ( rsSodInRun( &rsPlayInfo[cnt] ) ) {
+						if ( rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 
 							if ( rsPlayInfo[cnt].sEventParam[0]==rsSodTeamRank[0] || ( rsPlayInfo[cnt].sEventParam[0]==rsSodTeamRank[1] && rsHardCoreEvent_Count==3 ) ) {
 								/*
@@ -5017,6 +5213,9 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 									rsSendMoneyToUser( &rsPlayInfo[cnt] , money );
 								}
 #endif
+								// the ledger: this team was knocked out after this round (the tax goes to the owner clan)
+								SodLedger_PlayerResult( lpSod->Arena , rsSoD_StartCode , &rsPlayInfo[cnt] , rsPlayInfo[cnt].EventScore ,
+									rsPlayInfo[cnt].EventCount , rsPlayInfo[cnt].SodRound , rsHardCoreEvent_Count , money , rsPlayInfo[cnt].EventScore-money );
 								rsPlayInfo[cnt].EventMode=0;
 								rsPlayInfo[cnt].EventScore=0;
 								rsPlayInfo[cnt].EventCount=0;
@@ -5047,11 +5246,12 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 
 		total = 0;
 		for(cnt=0;cnt<CONNECTMAX;cnt++) {
-			if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG ) {
-				if ( rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
+			if ( rsSodInRun( &rsPlayInfo[cnt] ) ) {
+				if ( rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 					//rsPlayInfo[cnt].lpsmSock->Send2( (char *)&TransChatMessage , TransChatMessage.size , TRUE );
 					if ( smTransCommand2.size )
 						rsPlayInfo[cnt].lpsmSock->Send2( (char *)&smTransCommand2 , smTransCommand2.size , TRUE );
+					rsPlayInfo[cnt].SodRound = rsHardCoreEvent_Count+1;		// the round this player has reached
 					total++;
 /*
 						//성공 점수를 돈으로 환산하여 준다
@@ -5076,6 +5276,9 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 					rsPlayInfo[cnt].EventMode=0;
 					//SOD 결과를 데이타 서버로 보냄
 					rsSend_ResultSOD( &rsPlayInfo[cnt] , 0 , rsPlayInfo[cnt].EventCount , 0 , 0, rsHardCoreEvent_TotalUser , rsSoD_StartCode );
+					// the ledger: died or left before this round
+					SodLedger_PlayerResult( lpSod->Arena , rsSoD_StartCode , &rsPlayInfo[cnt] , rsPlayInfo[cnt].EventScore ,
+						rsPlayInfo[cnt].EventCount , rsPlayInfo[cnt].SodRound , -1 , 0 , 0 );
 				}
 
 			}
@@ -5090,17 +5293,17 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 
 		if ( dwHardCoreEvent_OutTime && dwHardCoreEvent_OutTime<dwPlayServTime ) {
 			for(cnt=0;cnt<CONNECTMAX;cnt++) {
-				if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG ) {
+				if ( rsSodInRun( &rsPlayInfo[cnt] ) ) {
 					rsPlayInfo[cnt].EventMode=0;
 					rsPlayInfo[cnt].EventScore=0;
 					rsPlayInfo[cnt].EventCount=0;
 
-					if ( rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
-						smTransCommand.WParam = rsSOD_VILLAGE;
+					if ( rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
+						smTransCommand.WParam = lpSod->Village;
 						smTransCommand.code = smTRANSCODE_WARPFIELD;
 						smTransCommand.size = sizeof( smTRANS_COMMAND );
-						smTransCommand.SParam = StageArea[rsSOD_VILLAGE].lpField->cX*fONE;
-						smTransCommand.LParam = StageArea[rsSOD_VILLAGE].lpField->cZ*fONE;
+						smTransCommand.SParam = StageArea[lpSod->Village].lpField->cX*fONE;
+						smTransCommand.LParam = StageArea[lpSod->Village].lpField->cZ*fONE;
 						rsPlayInfo[cnt].lpsmSock->Send2( (char *)&smTransCommand , smTransCommand.size , TRUE );
 					}
 
@@ -5211,13 +5414,14 @@ int rsHardCoreEvent_OpenMonster( STG_AREA *lpStgArea , STG_CHAR_INFO *lpStgCharI
 	return FALSE;
 }
 
-DWORD	dwSodRealScore_Time[5] = { 0,0,0,0,0 };
-
 //SoD 진행 상황 출력
 TRANS_SOD_RESULT *rsSod_GetRealTimeScore( rsPLAYINFO *lpPlayInfo , int TeamNum )
 {
 	int cnt,rc;
 	int	Team;
+
+	// the live table of the player's arena (the run they are in, or the last team NPC they talked to)
+	if ( lpPlayInfo ) rsSodSelect( lpPlayInfo->SodArena );
 
 	Team = TeamNum;
 	if ( Team>4 || Team<0 ) Team = 0;
@@ -5227,8 +5431,8 @@ TRANS_SOD_RESULT *rsSod_GetRealTimeScore( rsPLAYINFO *lpPlayInfo , int TeamNum )
 		ZeroMemory( &TransSodResult_RealTime[Team] , sizeof(TRANS_SOD_RESULT) );
 
 		for(cnt=0;cnt<CONNECTMAX;cnt++) {
-			if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG && ( Team==0 || (rsPlayInfo[cnt].sEventParam[0]+1)==Team) ) {
-				if ( !rsPlayInfo[cnt].HideMode && rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x , rsPlayInfo[cnt].Position.y , rsPlayInfo[cnt].Position.z )==TRUE ) {
+			if ( rsSodInRun( &rsPlayInfo[cnt] ) && ( Team==0 || (rsPlayInfo[cnt].sEventParam[0]+1)==Team) ) {
+				if ( !rsPlayInfo[cnt].HideMode && rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 					//정보 기록 ( 순위 출력 용 )
 					if ( TransSodResult_RealTime[Team].ResultCount<SOD_RESULT_MAX ) {
 						rc = TransSodResult_RealTime[Team].ResultCount;
@@ -5284,10 +5488,23 @@ int	rsTransUpdateSod( rsPLAYINFO *lpPlayInfo )
 	smTransCommand.smTransCommand.SParam = rsHardCoreEvent_Count;		//Round
 
 
+	if ( lpPlayInfo ) {
+		if ( lpPlayInfo->EventMode!=rsHARDCORE_EVENT_FLAG ) return 0;
+		rsSodSelect( rsSodPlayerArena( lpPlayInfo ) );
+		smTransCommand.smTransCommand.SParam = rsHardCoreEvent_Count;		//Round
+	}
+
 	smTransCommand.TeamScore[0] = rsSodTeamScore[0];
 	smTransCommand.TeamScore[1] = rsSodTeamScore[1];
 	smTransCommand.TeamScore[2] = rsSodTeamScore[2];
 	smTransCommand.TeamScore[3] = rsSodTeamScore[3];
+
+	// HUD extras (Temp was unused, old clients ignore it):
+	// Temp[0] arena+1, Temp[1] my team's place 1-4, Temp[2] my clan's score in this run,
+	// Temp[3] real seconds until the next round starts
+	smTransCommand.Temp[0] = lpSod->Arena+1;
+	smTransCommand.Temp[3] = rsSodSecondsToGameHour( sHCoreEvent[rsHardCoreEvent_Count].StartHour );
+	rsSetSodTeamRank();
 
 	SndCount = 0;
 
@@ -5296,6 +5513,8 @@ int	rsTransUpdateSod( rsPLAYINFO *lpPlayInfo )
 		if ( lpPlayInfo->lpsmSock && lpPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG ) {
 			smTransCommand.MyScore = lpPlayInfo->EventScore;
 			smTransCommand.MyTeam = lpPlayInfo->sEventParam[0];
+			smTransCommand.Temp[1] = rsSodTeamPlace( lpPlayInfo->sEventParam[0] );
+			smTransCommand.Temp[2] = rsSodClanRunScore( lpPlayInfo );
 			smTransCommand.smTransCommand.LParam = 1;
 
 			lpPlayInfo->lpsmSock->Send2( (char *)&smTransCommand , smTransCommand.smTransCommand.size , TRUE );
@@ -5303,14 +5522,17 @@ int	rsTransUpdateSod( rsPLAYINFO *lpPlayInfo )
 		}
 	}
 	else {
-		//전체 
+		//전체
 		for(cnt=0;cnt<rsSodUserCount;cnt++) {
 			if ( rsSodUser[cnt].lpPlayInfo && rsSodUser[cnt].lpPlayInfo->lpsmSock &&
 				rsSodUser[cnt].lpPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG &&
+				rsSodUser[cnt].lpPlayInfo->SodArena==lpSod->Arena &&
 				rsSodUser[cnt].lpPlayInfo->dwConnectCount==rsSodUser[cnt].dwConnCode ) {
 
 					smTransCommand.MyScore = rsSodUser[cnt].lpPlayInfo->EventScore;
 					smTransCommand.MyTeam = rsSodUser[cnt].lpPlayInfo->sEventParam[0];
+					smTransCommand.Temp[1] = rsSodTeamPlace( rsSodUser[cnt].lpPlayInfo->sEventParam[0] );
+					smTransCommand.Temp[2] = rsSodClanRunScore( rsSodUser[cnt].lpPlayInfo );
 					rsSodUser[cnt].lpPlayInfo->lpsmSock->Send2( (char *)&smTransCommand , smTransCommand.smTransCommand.size , TRUE );
 					SndCount++;
 				}
@@ -5659,7 +5881,7 @@ int rsSoD_CatchItem_SD207( rsPLAYINFO *lpPlayInfo , int StagePos , STG_AREA	*lpS
 
 			if ( rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG &&
 				rsPlayInfo[cnt].sEventParam[0]==team &&
-				rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x, rsPlayInfo[cnt].Position.y, rsPlayInfo[cnt].Position.z )==TRUE ) {
+				rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 
 					rsPlayInfo[cnt].EventScore += 5000;
 					rsSodTeamScore[ team ] +=5000;		//팀득점에 추가
@@ -5671,7 +5893,7 @@ int rsSoD_CatchItem_SD207( rsPLAYINFO *lpPlayInfo , int StagePos , STG_AREA	*lpS
 	}
 */
 
-	if ( lpPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG && rsCheckHardCoreEventArea( lpPlayInfo->Position.x, lpPlayInfo->Position.y, lpPlayInfo->Position.z )==TRUE ) {
+	if ( rsSodInRun( lpPlayInfo ) && rsSodPlayerIn( lpPlayInfo ) ) {
 
 		lpPlayInfo->EventScore += 5000;
 		rsSodTeamScore[ team ] +=5000;		//팀득점에 추가
@@ -5692,9 +5914,9 @@ int	rsSendCommandSodUserTeam( rsPLAYINFO *lpPlayInfo , smTRANS_COMMAND	*lpTransC
 	for(cnt=0;cnt<CONNECTMAX;cnt++) {
 		if ( rsPlayInfo[cnt].lpsmSock && rsPlayInfo[cnt].dwObjectSerial) {
 
-			if ( rsPlayInfo[cnt].EventMode==rsHARDCORE_EVENT_FLAG &&
+			if ( rsSodInRun( &rsPlayInfo[cnt] ) &&
 				rsPlayInfo[cnt].sEventParam[0]==lpPlayInfo->sEventParam[0] &&
-				rsCheckHardCoreEventArea( rsPlayInfo[cnt].Position.x, rsPlayInfo[cnt].Position.y, rsPlayInfo[cnt].Position.z )==TRUE ) {
+				rsSodPlayerIn( &rsPlayInfo[cnt] ) ) {
 
 					rsPlayInfo[cnt].lpsmSock->Send2( (char *)lpTransCommandEx , lpTransCommandEx->size , TRUE );
 					SndCnt++;
@@ -5719,6 +5941,11 @@ int	rsSoD_CatchItem( DWORD dwItemCode , rsPLAYINFO *lpPlayInfo )
 
 	StagePos = -1;
 
+	// the arena this player is running in
+	if ( rsSodPlayerArena( lpPlayInfo )<0 ) return FALSE;
+	rsSodSelect( rsSodPlayerArena( lpPlayInfo ) );
+	if ( !rsSodPlayerIn( lpPlayInfo ) ) return FALSE;
+
 	x = lpPlayInfo->Position.x>>FLOATNS;
 	z = lpPlayInfo->Position.z>>FLOATNS;
 
@@ -5732,7 +5959,7 @@ int	rsSoD_CatchItem( DWORD dwItemCode , rsPLAYINFO *lpPlayInfo )
 	}
 
 
-	lpStgArea = &StageArea[rsSOD_FIELD];
+	lpStgArea = &StageArea[lpSod->Field];
 	if ( !lpStgArea->lpStage ) return FALSE;
 
 	smTransCommand.code = smTRANSCODE_PROCESS_SKILL;;
@@ -5821,10 +6048,23 @@ int SendOpenEvent( smCHAR *lpChar , rsPLAYINFO *lpPlayInfo , int EventFlag )
 	int MsgCnt = lpChar->smMonsterInfo.NpcMsgCount;
 
 
+	// EventNPC 1-4: the Bellatra team NPCs in Navisko; 11-14: the Ardor team NPCs in Ricarten
+	int Arena = 0;
 	NpcTeam = lpChar->smMonsterInfo.EventNPC;
+	if ( NpcTeam>=11 && NpcTeam<=14 ) { Arena = 1; NpcTeam -= 10; }
 	if ( NpcTeam<=0 || NpcTeam>4 ) return FALSE;
+	if ( Arena==1 && !rsServerConfig.SodRookie ) return FALSE;
 
+	// a player already in a run keeps their team and arena: the NPC only shows the scores
+	if ( lpPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG ) {
+		rsSod_GetRealTimeScore( lpPlayInfo , lpPlayInfo->sEventParam[0]+1 );
+		return TRUE;
+	}
+
+	rsSodSelect( Arena );
+	rsHardCoreEvent_TicketHour = rsServerConfig.SodEntryHour[Arena];
 	lpPlayInfo->sEventParam[0] = NpcTeam-1;
+	lpPlayInfo->SodArena = Arena;
 
 	lpsmSock = lpPlayInfo->lpsmSock;
 
@@ -5849,21 +6089,30 @@ int SendOpenEvent( smCHAR *lpChar , rsPLAYINFO *lpPlayInfo , int EventFlag )
 		return TRUE;
 	}
 
-	if ( lpPlayInfo->smCharInfo.Level< 40  ) {			//벨라트라 렙제 확인 (성근수정)
-		//응답 메세지 보냄
-		//응답 메세지 보냄 ( 입장 시간이 아님 )
-		if ( MsgCnt ) {
+	if ( lpPlayInfo->smCharInfo.Level<rsServerConfig.SodLevel[Arena] ) {			//벨라트라 렙제 확인 (성근수정)
+		//응답 메세지 보냄 ( 레벨이 낮음 )
+		if ( Arena==0 && rsServerConfig.SodRookie )
+			wsprintf( TransChatMessage.szMessage , "Bellatra is for level %d and up. Try Ardor in Ricarten." , rsServerConfig.SodLevel[0] );
+		else if ( MsgCnt && Arena==0 )
 			lstrcpy( TransChatMessage.szMessage , lpChar->smMonsterInfo.lpNpcMessage[ 8 ] );
-		}
 		else
-			lstrcpy( TransChatMessage.szMessage , srMsg_107 );
+			wsprintf( TransChatMessage.szMessage , "You need level %d to enter %s." , rsServerConfig.SodLevel[Arena] , lpSod->szName );
 
 		TransChatMessage.size = 32+lstrlen(TransChatMessage.szMessage);
 		lpsmSock->Send( (char *)&TransChatMessage , TransChatMessage.size , TRUE );
 
 		rsSod_GetRealTimeScore( lpPlayInfo , NpcTeam );		//SoD 진행 상황 출력
-		if ( lpPlayInfo->EventMode==0 )	lpPlayInfo->sEventParam[0] = NpcTeam-1;
+		return TRUE;
+	}
 
+	if ( rsServerConfig.SodLevelMax[Arena] && lpPlayInfo->smCharInfo.Level>rsServerConfig.SodLevelMax[Arena] && !lpPlayInfo->AdminMode ) {
+		//응답 메세지 보냄 ( 레벨이 너무 높음 )
+		wsprintf( TransChatMessage.szMessage , "%s is for levels %d to %d. You are too strong: go to Bellatra in Navisko." ,
+			lpSod->szName , rsServerConfig.SodLevel[Arena] , rsServerConfig.SodLevelMax[Arena] );
+		TransChatMessage.size = 32+lstrlen(TransChatMessage.szMessage);
+		lpsmSock->Send( (char *)&TransChatMessage , TransChatMessage.size , TRUE );
+
+		rsSod_GetRealTimeScore( lpPlayInfo , NpcTeam );		//SoD 진행 상황 출력
 		return TRUE;
 	}
 
@@ -5885,8 +6134,6 @@ int SendOpenEvent( smCHAR *lpChar , rsPLAYINFO *lpPlayInfo , int EventFlag )
 		lpsmSock->Send( (char *)&TransChatMessage , TransChatMessage.size , TRUE );
 
 		rsSod_GetRealTimeScore( lpPlayInfo , NpcTeam );		//SoD 진행 상황 출력
-		if ( lpPlayInfo->EventMode==0 )	lpPlayInfo->sEventParam[0] = NpcTeam-1;
-
 		return TRUE;
 	}
 
@@ -5900,10 +6147,20 @@ int SendOpenEvent( smCHAR *lpChar , rsPLAYINFO *lpPlayInfo , int EventFlag )
 	//응답 메세지 보냄
 	TransChatMessage.size = 32+lstrlen(TransChatMessage.szMessage);
 	lpsmSock->Send( (char *)&TransChatMessage , TransChatMessage.size , TRUE );
-	lpPlayInfo->EventMode = EventFlag;
+	lpPlayInfo->EventMode = EventFlag;		// the NPC's EventNPC value: "talked to a team NPC" (not yet in the run)
 
-	//불우이웃돕기 모금 NPC
-	SendOpenCollectMoney( lpsmSock );
+	// the entry fee: level x the arena's fee per level (checked again when the gold arrives)
+	lpPlayInfo->SodFee = lpPlayInfo->smCharInfo.Level*rsServerConfig.SodFeePerLevel[Arena];
+
+	//불우이웃돕기 모금 NPC (SOD 입장창: the fee and the arena go to the client)
+	smTRANS_COMMAND	smTransCommand;
+	smTransCommand.code = smTRANSCODE_OPEN_COLLECT;
+	smTransCommand.size = sizeof(smTRANS_COMMAND);
+	smTransCommand.WParam  = 0;
+	smTransCommand.LParam  = lpPlayInfo->SodFee;
+	smTransCommand.SParam  = Arena+1;
+	smTransCommand.EParam  = 0;
+	lpsmSock->Send2( (char *)&smTransCommand , smTransCommand.size , TRUE );
 
 	return TRUE;
 }
@@ -5916,11 +6173,40 @@ int rsEnterHardCoreEvent( rsPLAYINFO *lpPlayInfo , int Money )
 	TRANS_CHATMESSAGE	TransChatMessage;
 	smTRANS_COMMAND		smTransCommand;
 
-	if ( lpPlayInfo->sEventParam[0]<0 || lpPlayInfo->sEventParam[0]>=4 ) return FALSE;
+	int Arena;
+	int Fee;
+	const char *szFail = 0;
+
+	if ( lpPlayInfo->sEventParam[0]<0 || lpPlayInfo->sEventParam[0]>=4 ) {
+		// not from a team NPC: give any gold back
+		if ( Money>0 ) {
+			if ( dwSerToSerIP ) rsSendMoneyToSystemLine( lpPlayInfo , Money );
+			else rsSendMoneyToUser( lpPlayInfo , Money );
+		}
+		return FALSE;
+	}
+
+	// the arena of the team NPC the player talked to (SendOpenEvent)
+	Arena = lpPlayInfo->SodArena;
+	if ( Arena<0 || Arena>=rsSOD_ARENA_MAX || (Arena==1 && !rsServerConfig.SodRookie) ) Arena = 0;
+	rsSodSelect( Arena );
+	rsHardCoreEvent_TicketHour = rsServerConfig.SodEntryHour[Arena];
 
 	if ( lpPlayInfo->AdminMode && Money==-1 ) goto skip_enterSOD;
 
-	if ( rsEventTicketLevel[lpPlayInfo->sEventParam[0]]>rsEVENT_TICKET_LEVEL_TOTAL ||
+	Fee = lpPlayInfo->smCharInfo.Level*rsServerConfig.SodFeePerLevel[Arena];
+
+	if ( lpPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG )
+		szFail = "You are already in a SOD run.";
+	else if ( lpPlayInfo->EventMode==0 )
+		szFail = "Talk to a team guide first.";
+	else if ( lpPlayInfo->smCharInfo.Level<rsServerConfig.SodLevel[Arena] ||
+		( rsServerConfig.SodLevelMax[Arena] && lpPlayInfo->smCharInfo.Level>rsServerConfig.SodLevelMax[Arena] ) )
+		szFail = "Your level does not fit this arena.";
+	else if ( Money<Fee )
+		szFail = "That is not enough gold for the entry fee.";
+
+	if ( szFail || rsEventTicketLevel[lpPlayInfo->sEventParam[0]]>rsEVENT_TICKET_LEVEL_TOTAL ||
 		(DWORD)rsHardCoreEvent_TicketHour>dwServ_GameTimeHour ||
 		((DWORD)rsHardCoreEvent_TicketHour+2)<dwServ_GameTimeHour ) {
 
@@ -5946,13 +6232,17 @@ int rsEnterHardCoreEvent( rsPLAYINFO *lpPlayInfo , int Money )
 
 
 		//지역서버 경우
-		if ( dwSerToSerIP )
-			rsSendMoneyToSystemLine( lpPlayInfo , Money );
-		else	//돈을 유저에게 직접 보낸다
-			rsSendMoneyToUser( lpPlayInfo , Money );
+		if ( Money>0 ) {
+			if ( dwSerToSerIP )
+				rsSendMoneyToSystemLine( lpPlayInfo , Money );
+			else	//돈을 유저에게 직접 보낸다
+				rsSendMoneyToUser( lpPlayInfo , Money );
+		}
 
-
-		lstrcpy( TransChatMessage.szMessage , srMsg_106 );
+		if ( szFail )
+			lstrcpy( TransChatMessage.szMessage , szFail );
+		else
+			lstrcpy( TransChatMessage.szMessage , srMsg_106 );
 		TransChatMessage.code = smTRANSCODE_MESSAGEBOX;
 		TransChatMessage.size = 32+lstrlen(TransChatMessage.szMessage);
 		TransChatMessage.dwIP = 0;
@@ -5962,11 +6252,21 @@ int rsEnterHardCoreEvent( rsPLAYINFO *lpPlayInfo , int Money )
 		return FALSE;
 	}
 
+	// paid more than the fee: give the rest back
+	if ( Money>Fee ) {
+		if ( dwSerToSerIP ) rsSendMoneyToSystemLine( lpPlayInfo , Money-Fee );
+		else rsSendMoneyToUser( lpPlayInfo , Money-Fee );
+	}
+	lpPlayInfo->SodFee = Fee;
+
 skip_enterSOD:
 	//int	GateNum = rand()%4;		//입장 일단은 랜덤
+	lpPlayInfo->SodArena = Arena;
+	lpPlayInfo->SodRound = 0;
+	lpPlayInfo->SodClanID = lpPlayInfo->dwClanCode;
 
 	for( cnt=0;cnt<STAGE_AREA_MAX;cnt++) {
-		if ( StageArea[cnt].lpStage && StageArea[cnt].lpField->FieldCode==rsSOD_FIELD ) {
+		if ( StageArea[cnt].lpStage && StageArea[cnt].lpField->FieldCode==lpSod->Field ) {
 			smTransCommand.WParam = StageArea[cnt].lpField->FieldCode;
 			smTransCommand.code = smTRANSCODE_WARPFIELD;
 			smTransCommand.size = sizeof( smTRANS_COMMAND );
@@ -6021,56 +6321,16 @@ int rsShowHardCoreEventScore( rsPLAYINFO *lpPlayInfo )
 #endif
 
 //이벤트 지역인지 첵크
-int rsCheckHardCoreEventArea( int x, int y, int z ) 
+// (the selected arena's box; it does not check the map - see rsSodPlayerIn)
+int rsCheckHardCoreEventArea( int x, int y, int z )
 {
-	int mx,my,mz;
-
-	mx = x>>FLOATNS;
-	my = y>>FLOATNS;
-	mz = z>>FLOATNS;
-
-	if ( y>=rsHardCoreEventOpenPos[0][0].y-32 ) {
-		
-		if ( rsHardCoreEventArea[0]<mx && rsHardCoreEventArea[1]>mx &&
-			rsHardCoreEventArea[2]<mz && rsHardCoreEventArea[3]>mz ) {
-
-
-				return TRUE;
-			}
-	}
-
-	return FALSE;
+	return rsCheckSodArenaArea( lpSod->Arena , x , y , z );
 }
 
-//SOD 지역번호 구하기
-int rsGetSoD_AreaCode( int x, int y, int z ) 
+//SOD 지역번호 구하기 (the selected arena)
+int rsGetSoD_AreaCode( int x, int y, int z )
 {
-	int mx,my,mz;
-	int cnt;
-
-
-	mx = x>>FLOATNS;
-	my = y>>FLOATNS;
-	mz = z>>FLOATNS;
-
-	if ( y>=rsHardCoreEventOpenPos[0][0].y-32 ) {
-
-		if ( rsHardCoreEventArea[0]<mx && rsHardCoreEventArea[1]>mx &&
-			rsHardCoreEventArea[2]<mz && rsHardCoreEventArea[3]>mz ) {
-
-				for(cnt=0;cnt<7;cnt++) {
-
-					if ( mx>rsHardCoreEventOpenPos[cnt][0].x && mx<rsHardCoreEventOpenPos[cnt][1].x &&
-						mz>rsHardCoreEventOpenPos[cnt][1].z && mz<rsHardCoreEventOpenPos[cnt][0].z ) {
-
-							return cnt;
-						}
-				}
-
-			}
-	}
-
-	return -1;
+	return rsGetSoD_AreaCodeArena( lpSod->Arena , x , y , z );
 }
 
 
@@ -6218,6 +6478,12 @@ int EventMonsterTime()
 		}
 #endif
 #endif
+		// *SOD_HOURS in server.ini replaces the built-in real-time windows
+		{
+			int any = 0;
+			for ( cnt=0; cnt<24; cnt++ ) if ( rsServerConfig.SodHours[cnt] ) any = 1;
+			if ( any ) rsHardCoreEventMode = rsServerConfig.SodHours[st.wHour%24] ? TRUE : FALSE;
+		}
 	}
 
 
@@ -7692,7 +7958,7 @@ int STG_AREA::Main()
 	}
 
 
-	if ( rsServerConfig.Event_HardCore && lpField->FieldCode==rsSOD_FIELD && rsMonsterList.Counter>0 ) {
+	if ( rsServerConfig.Event_HardCore && rsIsSodField( lpField->FieldCode ) && rsMonsterList.Counter>0 ) {
 		if ( (Counter&0x3F)==0 ) {
 			//SetMonsterModelRandom( &StgCharInfo.smCharInfo );
 			memcpy( &StgCharInfo.smCharInfo , rsMonsterList.rsMonster[0].lpCharInfo , sizeof( smCHAR_INFO ) );
@@ -9377,7 +9643,11 @@ int srAutoCharMain( smCHAR *lpChar )
 
 
 					//이벤트 중 몬스터 사냥 ( 득점 )
-					if ( lprsPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG && lpChar->PartyFlag==rsHARDCORE_EVENT_FLAG && rsHardCoreEvent_Count ) {
+					// (the arena is the monster's field; the killer must be running in that arena)
+					if ( lprsPlayInfo->EventMode==rsHARDCORE_EVENT_FLAG && lpChar->PartyFlag==rsHARDCORE_EVENT_FLAG && lpChar->lpExt1 &&
+						((STG_AREA *)lpChar->lpExt1)->lpField &&
+						rsSodArenaOfField( ((STG_AREA *)lpChar->lpExt1)->lpField->FieldCode )==lprsPlayInfo->SodArena &&
+						rsSodSelect( lprsPlayInfo->SodArena ) && rsHardCoreEvent_Count ) {
 						if ( !lpChar->lpExt3 ) {			//소환 몹이 아닌경우만 득점 인정
 
 							if ( rsServerConfig.TestSeverMode )
@@ -10089,7 +10359,8 @@ int srTransPlayData( rsPLAYINFO *lpPlayInfo )
 	if ( (lpPlayInfo->SendPlayGroupCount&0x1F)==0 ) {
 		if ( rsServerConfig.Event_HardCore ) {
 			//이벤트 지역인지 첵크
-			if ( rsCheckHardCoreEventArea( lpPlayInfo->Position.x, lpPlayInfo->Position.y, lpPlayInfo->Position.z )==TRUE ) {
+			if ( rsSodArenaOfField( lpPlayInfo->Position.Area )>=0 &&
+				rsCheckSodArenaArea( rsSodArenaOfField( lpPlayInfo->Position.Area ) , lpPlayInfo->Position.x, lpPlayInfo->Position.y, lpPlayInfo->Position.z )==TRUE ) {
 				//if ( !lpPlayInfo->AdminMode && lpPlayInfo->EventMode!=rsHARDCORE_EVENT_FLAG ) {
 				if ( lpPlayInfo->EventMode!=rsHARDCORE_EVENT_FLAG ) {
 					//제한 구역 침범
@@ -15010,7 +15281,7 @@ int rsRecvUseLinkCore( rsPLAYINFO *lpPlayInfo , TRANS_ITEMINFO *lpTransItemInfo 
 	lpPlayInfo2=FindUserFromName( szName );
 
 	if ( !lpPlayInfo2 || !lpPlayInfo2->dwObjectSerial || !lpPlayInfo->dwClanCode || lpPlayInfo->EventMode || lpPlayInfo2->EventMode || 
-		rsCheckHardCoreEventArea( lpPlayInfo2->Position.x,lpPlayInfo2->Position.y,lpPlayInfo2->Position.z )==TRUE ||
+		rsIsSodField( lpPlayInfo2->Position.Area ) ||
 		lpPlayInfo->Position.Area==QUEST_ARENA_FIELD || lpPlayInfo2->Position.Area==rsCASTLE_FIELD ) {
 
 		lstrcpy( TransChatMessage.szMessage , szNotLinkCore );
@@ -19346,6 +19617,9 @@ int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 
 #endif
 
+	// /sod, /sod top, /sod clans, /sod me: SOD standings (SodScore.cpp)
+	if ( SodLedger_ChatCommand( lpPlayInfo , szChatCommand ) ) return TRUE;
+
 	//남은 시간 표시
 	len = rsCompString( "/time" , szChatCommand );
 	if ( len ) {
@@ -19362,18 +19636,24 @@ int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 	if ( !lpPlayInfo->AdminMode ) return FALSE;
 
 	//Sod 상황 표시
+	// /sod_view [arena]  (0 Bellatra, 1 Ardor)
 	len = rsCompString( "/sod_view" , szChatCommand );
 	if ( len ) {
-		rsSod_GetRealTimeScore( lpPlayInfo , 0 );	
+		lpBuff = szChatCommand + len;
+		if ( lpPlayInfo->EventMode!=rsHARDCORE_EVENT_FLAG ) lpPlayInfo->SodArena = atoi(lpBuff)==1 ? 1 : 0;
+		rsSod_GetRealTimeScore( lpPlayInfo , 0 );
 		return TRUE;
 	}
 
-	//Sod 강제 입장
+	// /sod_enter <team 0-3> [arena]
 	len = rsCompString( "/sod_enter" , szChatCommand );
 	if ( len ) {
+		int team = 0 , arena = 0;
 		lpBuff = szChatCommand + len;
+		sscanf( lpBuff , "%d %d" , &team , &arena );
 
-		lpPlayInfo->sEventParam[0] = atoi(lpBuff);
+		lpPlayInfo->sEventParam[0] = team;
+		lpPlayInfo->SodArena = arena==1 ? 1 : 0;
 		rsEnterHardCoreEvent( lpPlayInfo , -1 );
 		return TRUE;
 	}
@@ -21886,8 +22166,10 @@ pRetry:
 
 		if ( rsServerConfig.Event_HardCore ) {
 			//이벤트 지역인지 첵크 - 이벤트가 아닌곳에서 아이템을 취할수 없도록 설정
- 			if ( rsCheckHardCoreEventArea( lpTransActionItem->x , lpTransActionItem->y, lpTransActionItem->z )==TRUE ) {
-				if ( !lpPlayInfo->EventMode  ) break;
+			if ( lpStgArea->lpField && rsSodArenaOfField( lpStgArea->lpField->FieldCode )>=0 &&
+				rsCheckSodArenaArea( rsSodArenaOfField( lpStgArea->lpField->FieldCode ) , lpTransActionItem->x , lpTransActionItem->y, lpTransActionItem->z )==TRUE ) {
+				if ( lpPlayInfo->EventMode!=rsHARDCORE_EVENT_FLAG ||
+					lpPlayInfo->SodArena!=rsSodArenaOfField( lpStgArea->lpField->FieldCode ) ) break;
 			}
 		}
 
@@ -25294,11 +25576,10 @@ pRetry:
 
 			//기부금 파일로 기록
 			//RecordCollectMoney( lpPlayInfo , lpTransCommand->WParam );
-			lpPlayInfo->UnsaveMoney = lpTransCommand->LParam;		//버린 돈 기록
-			lpPlayInfo->spMoney_In += lpTransCommand->WParam;		//입금 기록
-
-			//이벤트 입장
-			rsEnterHardCoreEvent( lpPlayInfo , lpTransCommand->WParam );
+			// The client stopped sending this long ago (the fee now arrives as a thrown gold item, see
+			// smTRANSCODE_COLLECTMONEY above). The packet carries no gold, yet a failed entry used to
+			// "refund" it, so anybody could make money from nothing. Ignore it.
+			break;
 
 			//int rsEnterHardCoreEvent( rsPLAYINFO *lpPlayInfo )
 
@@ -33548,6 +33829,11 @@ int rsRecvSodClanCash( rsPLAYINFO *lpPlayInfo ,  smTRANS_COMMAND *lpTransCommand
 
 	cash = lpTransCommand->WParam;
 	kind = lpTransCommand->SParam;
+
+	// SOD (kind 0): the owner clan's tax account is kept in DataServer\Clan\clans.txt (SodScore.cpp)
+	// for the arena of the Karina the leader talked to. No SQL needed.
+	if ( kind==0 )
+		return SodLedger_ClanCash( lpPlayInfo , lpTransCommand );
 
 	//임시 테스트용 처리
 	if ( cash>0 ) {

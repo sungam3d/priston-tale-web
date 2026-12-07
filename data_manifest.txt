@@ -11514,6 +11514,9 @@ Field/swamp/wall.bmp	49206	344623461efd6fc9
 StartImage/MessageBox/BellaBox/Bella_01.tga	4140	bc475ff0b433b0bb
 StartImage/MessageBox/BellaBox/Bella_02.tga	4140	1766da04338f1509
 StartImage/MessageBox/BellaBox/Bella_03.tga	4140	342d42751bae2e51
+StartImage/MessageBox/BellaBox/Ardor_01.tga	4140	c651bb23263c9812
+StartImage/MessageBox/BellaBox/Ardor_02.tga	4140	2d72cf5ba7c4ea5b
+StartImage/MessageBox/BellaBox/Ardor_03.tga	4140	fb3e198866d05331
 StartImage/MessageBox/ChatBox/BMessageBox000.tga	556	a2b275a241d7223a
 StartImage/MessageBox/ChatBox/BMessageBox001.tga	556	4b03644283b0de62
 StartImage/MessageBox/ChatBox/BMessageBox002.tga	556	1326b7d41db600a8

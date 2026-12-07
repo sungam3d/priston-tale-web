@@ -2891,9 +2891,9 @@ int PlayPat3D()
 		//배경음악 바꾸기
 		if ( lpCurPlayer->OnStageField>=0 ) {
 
-			if ( StageField[ lpCurPlayer->OnStageField ]->FieldCode==rsSOD_FIELD ) {
+			if ( rsIsSodField(StageField[ lpCurPlayer->OnStageField ]->FieldCode) ) {
 				//SOD 필드 하늘설정
-				cnt = rsGetSoD_AreaCode( lpCurPlayer->pX , lpCurPlayer->pY, lpCurPlayer->pZ );
+				cnt = rsGetSoD_AreaCodeArena( rsSodArenaOfField( StageField[ lpCurPlayer->OnStageField ]->FieldCode ) , lpCurPlayer->pX , lpCurPlayer->pY, lpCurPlayer->pZ );
 				switch( cnt ) {
 					case 0:
 					case 1:
@@ -3084,7 +3084,7 @@ int PlayPat3D()
 					if ( cnt>RainTime+60 && cnt<(RainTime+RainLength-60) ) {
 						if ( WeatherMode!=2 && (lpCurPlayer->OnStageField>=0 && 
 							 StageField[lpCurPlayer->OnStageField]->State!=FIELD_STATE_DUNGEON  && 
-							 StageField[lpCurPlayer->OnStageField]->FieldCode!=rsSOD_FIELD		&&
+							 !rsIsSodField(StageField[lpCurPlayer->OnStageField]->FieldCode)		&&
 							 StageField[lpCurPlayer->OnStageField]->State != FIELD_STATE_ICE) ) {
 
 							PlayWav( 1 , 1 , 400 , 2205 );

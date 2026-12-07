@@ -39,6 +39,19 @@
 //SOD 관련
 #define	rsSOD_FIELD			30
 #define	rsSOD_VILLAGE		9
+// Two SOD arenas since 2026-12-07 (sod.md at the site root): 0 = Bellatra (field 30, entered from
+// Navisko), 1 = the rookie arena "Ardor" (field 73 sod-2, entered from Ricarten). Each has its own
+// rounds, teams, scores, ledger, owner clan and icon.
+#define	rsSOD2_FIELD		73
+#define	rsSOD2_VILLAGE		3
+#define	rsSOD_ARENA_MAX		2
+int		rsSodArenaOfField( int FieldCode );			// 0 / 1, -1: not an arena
+int		rsSodVillageOfField( int FieldCode );		// the arena's home village (or FieldCode itself)
+int		rsSodFieldOfArena( int Arena );
+#define	rsIsSodField(f)		( rsSodArenaOfField(f)>=0 )
+int		rsCheckSodArenaArea( int Arena , int x, int y, int z );	// inside that arena's rooms (fixed-point world x/y/z)
+int		rsGetSodRoomCenter( int Arena , int Room , int *x , int *y , int *z );	// world units
+int		rsGetSoD_AreaCodeArena( int Arena , int x, int y, int z );
 #define	rsBABEL_FIELD		27
 #define	rsKELVEZU_FIELD		36
 #define	rsMOKOVA_FIELD		38
@@ -356,6 +369,67 @@ struct	sHCORE_MONSTER {
 	int		MaxMonster;
 	int		DelayTime;			//시작시 딜레이 시간
 };
+
+// One SOD arena's whole state (OnSever.cpp: the old globals are macros on lpSod, the arena being
+// worked on). rsSodArena[0] = Bellatra, [1] = Ardor.
+struct	sSOD_USER {
+	rsPLAYINFO	*lpPlayInfo;
+	DWORD		dwConnCode;
+	DWORD		Temp[4];
+};
+#define	rsSOD_USER_MAX	120
+
+struct	rsSOD_ARENA {
+	int			Arena;					// 0 / 1
+	int			Field , Village;		// field codes
+	const char	*szName;				// "Bellatra" / "Ardor"
+	const char	*szIni , *szIniKey;		// Bellatra\bellatra.ini, "BELATRA" (keys *BELATRA_TAX ...)
+
+	POINT3D		OpenPos[7][3];			// rooms: corner, corner, centre (world units)
+	int			Area[4];				// x0 x1 z0 z1 around every room
+	int			Height;					// lowest room floor (world units)
+
+	int			TicketHour;				// game hour entry opens (and the next one)
+	DWORD		dwOutTime;
+	int			TicketCount;
+	int			TicketLevel[4];
+	int			TimeOver;
+
+	sSOD_USER	User[ rsSOD_USER_MAX ];
+	int			UserCount;
+	DWORD		dwTransTime;
+	DWORD		dwDelayTime;
+
+	int			TeamScore[4];
+	int			TeamRank[4];
+
+	sHCORE_MONSTER	Table[3][hCORE_ROUND_MAX];
+	sHCORE_MONSTER	*lpTable;
+	_sHCORE_MONSTER	Monsters[5];
+
+	TRANS_SOD_RESULT	Result;
+	TRANS_SOD_RESULT	ResultRealTime[5];
+	TRANS_SOD_RESULT	ResultRound;
+	DWORD		dwRealScoreTime[5];
+
+	int			Count;					// round counter (0 = not running)
+	int			MonsterMax;
+	smCHAR_INFO	*lpBoss;
+	int			OpenBoss[8];
+	int			OpenCount[8];
+
+	int			TotalUser;
+	int			StartCode;				// run id
+	int			Tax;					// % of each prize withheld; goes to the owner clan
+	char		szText[256];
+	int			ScoreDiv;
+	int			ConfigLoaded;			// its ini read at least once
+	int			AnnouncedDay;			// game day the "entry is open" notice went out
+};
+extern rsSOD_ARENA	rsSodArena[ rsSOD_ARENA_MAX ];
+extern rsSOD_ARENA	*lpSod;
+rsSOD_ARENA *rsSodSelect( int Arena );			// sets lpSod, returns it (Arena clamped)
+int		rsSodPlayerArena( rsPLAYINFO *lpPlayInfo );	// the arena the player paid for / is in (-1)
 
 ///////////////////////////////////////////////////////////////////////////////
 

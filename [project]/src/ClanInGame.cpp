@@ -37,6 +37,7 @@
 #include "language.h"
 #include "SrcServer\\onserver.h"
 #include "ClanInGame.h"
+#include "SrcServer\\SodScore.h"
 
 #ifdef PT_WEB
 #include <emscripten.h>
@@ -902,12 +903,11 @@ static void FormatDay( char *lpBuff , DWORD dwTime )
 	else lstrcpy( lpBuff , "2026-01-01" );
 }
 
-static int ClanRankOrder( CLAN_DATA *c )		// 1-3: the top three clans by points (CNFlag)
+// CNFlag: the clan's SOD crowns from the last closed season (SodScore.cpp): its place 1-3 in
+// Bellatra in bits 0-3, in Ardor in bits 4-7. The client draws the crown next to members' names.
+static int ClanRankOrder( CLAN_DATA *c )
 {
-	int Better = 0;
-	if ( c->Point<=0 ) return 0;
-	for ( size_t i=0; i<Clans.size(); i++ ) if ( Clans[i]->Point>c->Point ) Better++;
-	return Better<3 ? Better+1 : 0;
+	return SodLedger_ClanFlag( c->ClanID );
 }
 
 // The character a request is about must be this player's: the one in the world, or (at character
@@ -1420,38 +1420,51 @@ static void Page_sod2info( rsPLAYINFO *lpPlayInfo , CLAN_ARGS *a , CLAN_REPLY *r
 {
 	const char *chname = Arg( a , "chname" );
 	int index = atoi( Arg( a , "index" ) );
-	CLAN_DATA *lpTop = NULL;
 	char szDay[32];
 
-	for ( size_t i=0; i<Clans.size(); i++ )
-		if ( !lpTop || Clans[i]->Point>lpTop->Point ) lpTop = Clans[i];
+	// the arena of the Karina this player talked to (Svr_Damge.cpp sets SodKarinaArena)
+	int Arena = ( lpPlayInfo->SodKarinaArena==1 && rsServerConfig.SodRookie ) ? 1 : 0;
+	int OwnerID = SodLedger_OwnerClan( Arena , 0 );
+	CLAN_DATA *lpTop = OwnerID ? FindClanByNum( (DWORD)OwnerID ) : NULL;
 
 	if ( index==1 ) {
-		// the Bellatra page: the top clan, and what this character is to it
-		if ( !lpTop ) { Put( r , "Code=0" ); return; }
+		// the arena page: the owner clan (last season's best), and what this character is to it
 		CLAN_DATA *c;
 		CLAN_MEMBER *m = FindMember( chname , &c );
+		int Tax = SodLedger_TaxRate( Arena );
+		if ( !lpTop ) {
+			// no owner yet. A clan leader with clan money left (from an earlier ownership) may still take it.
+			if ( m && m->Rank==CLAN_RANK_OWNER && c->ClanMoney>0 )
+				Put( r , "Code=4|CClanMoney=%d|CTax=%d|CName=%s|CNote=%s|CZang=%s|CIMG=%u|" , c->ClanMoney , Tax ,
+					"(no owner yet)" , "The clan with the most points at the end of the week owns the arena." , "-" , ClanMarkNum( c ) );
+			else
+				Put( r , "Code=0|CClanMoney=0|CTax=%d|CName=%s|CNote=%s|CZang=%s|CIMG=0|" , Tax ,
+					"(no owner yet)" , "The clan with the most points at the end of the week owns the arena." , "-" );
+			return;
+		}
 		int Code = 0;
 		if ( m && c==lpTop ) Code = m->Rank==CLAN_RANK_OWNER ? 1 : ( m->Rank==CLAN_RANK_VICE ? 2 : 3 );
-		else if ( m ) Code = m->Rank==CLAN_RANK_OWNER ? 4 : ( m->Rank==CLAN_RANK_VICE ? 5 : 6 );
-		Put( r , "Code=%d|CClanMoney=%d|CTax=0|CName=%s|CNote=%s|CZang=%s|CIMG=%u|" , Code ,
-			Code==1 ? lpTop->ClanMoney : 0 , lpTop->szName , lpTop->szNote , lpTop->szFounder , ClanMarkNum( lpTop ) );
-		if ( Code>=1 && Code<=3 ) Put( r , "TotalEMoney=%d|TotalMoney=%d|" , lpTop->ClanMoney , lpTop->ClanMoney );
+		else if ( m ) Code = m->Rank==CLAN_RANK_OWNER ? ( c->ClanMoney>0 ? 4 : 5 ) : ( m->Rank==CLAN_RANK_VICE ? 5 : 6 );
+		Put( r , "Code=%d|CClanMoney=%d|CTax=%d|CName=%s|CNote=%s|CZang=%s|CIMG=%u|" , Code ,
+			Code==1 ? lpTop->ClanMoney : ( Code==4 ? c->ClanMoney : 0 ) , Tax , lpTop->szName , lpTop->szNote , lpTop->szFounder , ClanMarkNum( lpTop ) );
+		// TotalEMoney: the tax paid to the owner this season; TotalMoney: the clan's money now
+		if ( Code>=1 && Code<=3 ) Put( r , "TotalEMoney=%d|TotalMoney=%d|" , SodLedger_SeasonTax( Arena ) , lpTop->ClanMoney );
 		return;
 	}
 	if ( index==3 ) {
-		// the ten best clans by points
-		std::vector<CLAN_DATA *> List;
-		for ( size_t i=0; i<Clans.size(); i++ ) if ( Clans[i]->Point>0 ) List.push_back( Clans[i] );
-		if ( List.empty() ) { Put( r , "Code=0" ); return; }
-		for ( size_t i=0; i<List.size(); i++ )
-			for ( size_t j=i+1; j<List.size(); j++ )
-				if ( List[j]->Point>List[i]->Point ) { CLAN_DATA *t = List[i]; List[i] = List[j]; List[j] = t; }
-		Put( r , "Code=1\r" );
-		for ( size_t i=0; i<List.size() && i<10; i++ ) {
-			FormatDay( szDay , List[i]->dwRegiTime );
-			Put( r , "CIMG=%u\rCName=%s\rCPoint=%d\rCRegistDay=%s\r" , ClanMarkNum( List[i] ) , List[i]->szName , List[i]->Point , szDay );
+		// this season's ten best clans in this arena
+		int Id[10] , Pts[10];
+		int n = SodLedger_SeasonClans( Arena , Id , Pts , 10 );
+		int Shown = 0;
+		for ( int i=0; i<n; i++ ) {
+			CLAN_DATA *c = FindClanByNum( (DWORD)Id[i] );
+			if ( !c ) continue;
+			if ( !Shown ) Put( r , "Code=1\r" );
+			FormatDay( szDay , c->dwRegiTime );
+			Put( r , "CIMG=%u\rCName=%s\rCPoint=%d\rCRegistDay=%s\r" , ClanMarkNum( c ) , c->szName , Pts[i] , szDay );
+			Shown++;
 		}
+		if ( !Shown ) Put( r , "Code=0" );
 		return;
 	}
 	Put( r , "Code=104" );
@@ -1907,4 +1920,97 @@ int rsClanWeb_Command( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 
 	LeaveCriticalSection( &csClans );
 	return TRUE;
+}
+
+//---------------------------- for SOD (SrcServer\SodScore.cpp) ----------------------------
+// Clans are named by their ClanID (1 - 999999). 0 = no clan.
+
+int rsClan_OfChar( const char *szChaName , int *lpRank )
+{
+	CLAN_DATA *c;
+	CLAN_MEMBER *m;
+	int id = 0;
+	ClanLoad();
+	EnterCriticalSection( &csClans );
+	m = FindMember( szChaName , &c );
+	if ( m ) { id = c->ClanID; if ( lpRank ) *lpRank = m->Rank; }
+	else if ( lpRank ) *lpRank = -1;
+	LeaveCriticalSection( &csClans );
+	return id;
+}
+
+int rsClan_Info( int ClanID , char *szName , char *szNote , char *szFounder , DWORD *lpMarkNum , int *lpMoney , DWORD *lpRegiTime )
+{
+	ClanLoad();
+	EnterCriticalSection( &csClans );
+	CLAN_DATA *c = ClanID>0 ? FindClanByNum( (DWORD)ClanID ) : NULL;
+	if ( c ) {
+		if ( szName ) lstrcpyn( szName , c->szName , 32 );
+		if ( szNote ) lstrcpyn( szNote , c->szNote , 128 );
+		if ( szFounder ) lstrcpyn( szFounder , c->szFounder , 32 );
+		if ( lpMarkNum ) *lpMarkNum = ClanMarkNum( c );
+		if ( lpMoney ) *lpMoney = c->ClanMoney;
+		if ( lpRegiTime ) *lpRegiTime = c->dwRegiTime;
+	}
+	LeaveCriticalSection( &csClans );
+	return c ? TRUE : FALSE;
+}
+
+// adds (or with a negative Amount takes) clan money; returns the new balance, or -1 when there is
+// no such clan or not enough money
+int rsClan_AddMoney( int ClanID , int Amount )
+{
+	int ret = -1;
+	ClanLoad();
+	EnterCriticalSection( &csClans );
+	CLAN_DATA *c = ClanID>0 ? FindClanByNum( (DWORD)ClanID ) : NULL;
+	if ( c ) {
+		__int64 n = (__int64)c->ClanMoney+Amount;
+		if ( n>=0 ) {
+			if ( n>2000000000 ) n = 2000000000;
+			c->ClanMoney = (int)n;
+			ret = c->ClanMoney;
+			ClanSaveAll();
+		}
+	}
+	LeaveCriticalSection( &csClans );
+	return ret;
+}
+
+// the clan's all-time SOD points (clans.txt's Point)
+int rsClan_AddPoint( int ClanID , int Points )
+{
+	int ret = -1;
+	ClanLoad();
+	EnterCriticalSection( &csClans );
+	CLAN_DATA *c = ClanID>0 ? FindClanByNum( (DWORD)ClanID ) : NULL;
+	if ( c ) {
+		__int64 n = (__int64)c->Point+Points;
+		if ( n<0 ) n = 0;
+		if ( n>2000000000 ) n = 2000000000;
+		c->Point = (int)n;
+		ret = c->Point;
+		ClanSaveAll();
+	}
+	LeaveCriticalSection( &csClans );
+	return ret;
+}
+
+// online members read their clan again (their SOD crown changes)
+void rsClan_Refresh( int ClanID )
+{
+	ClanLoad();
+	EnterCriticalSection( &csClans );
+	CLAN_DATA *c = ClanID>0 ? FindClanByNum( (DWORD)ClanID ) : NULL;
+	if ( c ) ClanRefreshAll( c );
+	LeaveCriticalSection( &csClans );
+}
+
+void rsClan_Tell( int ClanID , const char *szMsg )
+{
+	ClanLoad();
+	EnterCriticalSection( &csClans );
+	CLAN_DATA *c = ClanID>0 ? FindClanByNum( (DWORD)ClanID ) : NULL;
+	if ( c ) ClanTellAll( c , szMsg );
+	LeaveCriticalSection( &csClans );
 }

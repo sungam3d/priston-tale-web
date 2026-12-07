@@ -209,7 +209,11 @@ int HoMessage::Init()
 	BellaIconImage[0] = CreateTextureMaterial( "StartImage\\MessageBox\\BellaBox\\Bella_01.tga", 0, 0, 0, 0, SMMAT_BLEND_ALPHA);
 	BellaIconImage[1] = CreateTextureMaterial( "StartImage\\MessageBox\\BellaBox\\Bella_02.tga", 0, 0, 0, 0, SMMAT_BLEND_ALPHA);
 	BellaIconImage[2] = CreateTextureMaterial( "StartImage\\MessageBox\\BellaBox\\Bella_03.tga", 0, 0, 0, 0, SMMAT_BLEND_ALPHA);
-	
+	// the rookie arena's crowns (Ardor, Ricarten): CNFlag bits 4-7
+	BellaIconImage[3] = CreateTextureMaterial( "StartImage\\MessageBox\\BellaBox\\Ardor_01.tga", 0, 0, 0, 0, SMMAT_BLEND_ALPHA);
+	BellaIconImage[4] = CreateTextureMaterial( "StartImage\\MessageBox\\BellaBox\\Ardor_02.tga", 0, 0, 0, 0, SMMAT_BLEND_ALPHA);
+	BellaIconImage[5] = CreateTextureMaterial( "StartImage\\MessageBox\\BellaBox\\Ardor_03.tga", 0, 0, 0, 0, SMMAT_BLEND_ALPHA);
+
 	TextDC  = NULL;
 	OldFont = NULL;
 	
@@ -1103,23 +1107,20 @@ void HoMessage::DrawTwoLineMessage(int x, int y, char *message1, char *message2,
 	}
  }
 
+// bellaIndex is the clan's CNFlag: its place 1-3 in Bellatra in bits 0-3 and in Ardor in bits 4-7
+// (SrcServer\SodScore.cpp). A clan placed in both wears both crowns side by side.
 void HoMessage::DrawBellaIcon(int x, int y, int bellaIndex)
 {
-	if(bellaIndex == 1 ||
-	   bellaIndex == 2 ||
-	   bellaIndex == 3)
-	{
-		lpD3DDevice->BeginScene();
-		
-		if(bellaIndex == 1)
-			HoDrawTexImage( BellaIconImage[0], x, y, 0, 0, 32, 32, 255);
-		else if(bellaIndex == 2)
-			HoDrawTexImage( BellaIconImage[1], x, y, 0, 0, 32, 32, 255);
-		else if(bellaIndex == 3)
-			HoDrawTexImage( BellaIconImage[2], x, y, 0, 0, 32, 32, 255);
-		
-		lpD3DDevice->EndScene();
-	}
+	if ( bellaIndex<=0 ) return;
+	int b = bellaIndex&0xF , a = (bellaIndex>>4)&0xF;
+	if ( b<1 || b>3 ) b = 0;
+	if ( a<1 || a>3 ) a = 0;
+	if ( !a && !b ) return;
+
+	lpD3DDevice->BeginScene();
+	if ( b ) HoDrawTexImage( BellaIconImage[b-1], x, y, 0, 0, 32, 32, 255);
+	if ( a ) HoDrawTexImage( BellaIconImage[3+a-1], b ? x+30 : x, y, 0, 0, 32, 32, 255);
+	lpD3DDevice->EndScene();
 }
 
 void HoMessage::DrawClanMessageFrame(int x, int y, int messageWidth, int messageHeight)

@@ -16,6 +16,14 @@
 *-----------------------------------------------------------------------------*/	
 #define SMASHTV_MONEY	300
 
+// the SOD entry fee: the server sends it with the entry box (level x *SOD_FEE_PER_LEVEL of the arena)
+int		g_SodEntryFee = 0;
+int		g_SodEntryArena = 0;
+static int SodEntryFee()
+{
+	return g_SodEntryFee>0 ? g_SodEntryFee : sinChar->Level*SMASHTV_MONEY;
+}
+
 sITEM MessageBoxItem; //메세지 박스에서 쓰일 구조체 
 sITEM *pMessageItem;  //메세지 박스에서 쓰일 아이템 포인터 
 sITEM *pMessageItem2;  //메세지 박스에서 쓰일 아이템 포인터 (건들기 시러서 한개 더맹금)
@@ -711,15 +719,15 @@ void cMESSAGEBOX::LButtonDown(int x , int y)
 				if(i == MESSAGE_EVENT_SMASHTV){//기부금 
 					if(sinChar->Money < sMessageBox2[i].Count){
 						sMessageBox2[i].Count = sinChar->Money;
-						if(sMessageBox2[i].Count < (sinChar->Level * SMASHTV_MONEY)){
+						if(sMessageBox2[i].Count < SodEntryFee()){
 							ShowMessage(MESSAGE_NOT_ENOUGH_MONEY);
 							CloseMessage(); //메세지박스를닫아준다 
 
 
 						}
 					}
-					if( sMessageBox2[i].Count > (sinChar->Level * SMASHTV_MONEY)){ 
-						sMessageBox2[i].Count = (sinChar->Level * SMASHTV_MONEY);
+					if( sMessageBox2[i].Count > SodEntryFee()){ 
+						sMessageBox2[i].Count = SodEntryFee();
 					}
 				}
 
@@ -1014,13 +1022,13 @@ void cMESSAGEBOX::KeyDown()
 						sMessageBox2[i].Count = atoi(sMessageBox2[i].szCount);
 						if(sinChar->Money < sMessageBox2[i].Count){
 							sMessageBox2[i].Count = sinChar->Money;
-							if(sMessageBox2[i].Count < (sinChar->Level * SMASHTV_MONEY)){
+							if(sMessageBox2[i].Count < SodEntryFee()){
 								ShowMessage(MESSAGE_NOT_ENOUGH_MONEY);
 								CloseMessage(); //메세지박스를닫아준다 
 							}
 						}
-						if( sMessageBox2[i].Count > (sinChar->Level * SMASHTV_MONEY)){ 
-							sMessageBox2[i].Count = (sinChar->Level * SMASHTV_MONEY);
+						if( sMessageBox2[i].Count > SodEntryFee()){ 
+							sMessageBox2[i].Count = SodEntryFee();
 
 						}
 		
@@ -1555,7 +1563,7 @@ void cMESSAGEBOX::DrawMessageText()
 			TempLenght = (int)((172-(lstrlen(sMessageBox3[i].MessageDoc1)*5.5))/2-5);
 			dsTextLineOut(hdc,sMessageBox3[i].x+TempLenght,sMessageBox3[i].y+35+8,sMessageBox3[i].MessageDoc1,lstrlen(sMessageBox3[i].MessageDoc1) );
 			if( i == MESSAGE_EVENT_SMASHTV){ //왕따시 날치기 ㅡ,.ㅡ
-				wsprintf(szTemp2,"%d%s",sinChar->Level*SMASHTV_MONEY , sMessageBox3[i].MessageDoc2);	
+				wsprintf(szTemp2,"%d%s",SodEntryFee() , sMessageBox3[i].MessageDoc2);	
 				dsTextLineOut(hdc,sMessageBox3[i].x+48,sMessageBox3[i].y+55+5,szTemp2,lstrlen(szTemp2) );
 			}
 			else if( i ==MESSAGE_SECRET_NUM){
@@ -1810,7 +1818,7 @@ int cMESSAGEBOX::CheckOkMessageBox2(int Kind)
 		break;
 		
 		case MESSAGE_EVENT_SMASHTV: //이벤트 스메쉬 TV 
-			if(sinChar->Money < (sinChar->Level * SMASHTV_MONEY)){  
+			if(sinChar->Money < SodEntryFee()){  
 				CloseMessage(); //메세지박스를닫아준다 
 				ShowMessage(MESSAGE_NOT_ENOUGH_MONEY);
 				break;
@@ -1818,9 +1826,9 @@ int cMESSAGEBOX::CheckOkMessageBox2(int Kind)
 			}
 			CheckCharForm();//인증 
 			//sinChar->Money -= sMessageBox2[Kind].Count;
-			sinMinusMoney((sinChar->Level * SMASHTV_MONEY));
+			sinMinusMoney(SodEntryFee());
 			ReformCharForm();//재인증 	
-			SendCollectMoney((sinChar->Level * SMASHTV_MONEY));
+			SendCollectMoney(SodEntryFee());
 			sinPlaySound(SIN_SOUND_COIN);
 			//ShowMessage(MESSAGE_GIVE_MONEY_TRUE);
 			//요기서 이벤트에 입장하면 되겠심다 두둥!

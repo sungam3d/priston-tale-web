@@ -48,7 +48,14 @@ extern HINSTANCE hinst;
 /////////////////////// 서버측 함수 불러다 쓴다 //////////////////////
 //이벤트 지역인지 첵크
 int rsCheckHardCoreEventArea( int x, int y, int z ) ;
-extern POINT3D	rsHardCoreEventOpenPos[7][3];
+
+// the player is inside the rooms of the SOD arena whose map they are on (Bellatra or Ardor)
+static int SodPlayerInArena()
+{
+	if ( lpCurPlayer->OnStageField<0 || !StageField[lpCurPlayer->OnStageField] ) return FALSE;
+	return rsCheckSodArenaArea( rsSodArenaOfField( StageField[lpCurPlayer->OnStageField]->FieldCode ) ,
+		lpCurPlayer->pX , lpCurPlayer->pY , lpCurPlayer->pZ );
+}
 
 //////////////////////////////////////////////////////////////////////
 
@@ -2918,7 +2925,7 @@ int	GetFieldMapCursor()
 	if ( pCursorPos.x>px && pCursorPos.x<px+128 && pCursorPos.y>py && pCursorPos.y<py+128 && lpCurPlayer->dwTradeMsgCode==0 ) {
 
 		if ( lpCurPlayer->OnStageField>=0 && 
-			(StageField[lpCurPlayer->OnStageField]->FieldCode==rsSOD_FIELD || StageField[lpCurPlayer->OnStageField]->FieldCode==QUEST_ARENA_FIELD ) )  {
+			(rsIsSodField(StageField[lpCurPlayer->OnStageField]->FieldCode) || StageField[lpCurPlayer->OnStageField]->FieldCode==QUEST_ARENA_FIELD ) )  {
 
 				return FALSE;
 			}
@@ -2946,7 +2953,7 @@ int DrawFieldMap()
 		return FALSE;
 
 	if ( lpCurPlayer->OnStageField>=0 && 
-		( StageField[lpCurPlayer->OnStageField]->FieldCode==rsSOD_FIELD || 
+		( rsIsSodField(StageField[lpCurPlayer->OnStageField]->FieldCode) ||
 		StageField[lpCurPlayer->OnStageField]->FieldCode==QUEST_ARENA_FIELD ||
 		StageField[lpCurPlayer->OnStageField]->State==FIELD_STATE_ACTION )  ||
 				//작성자 : 하 대 용
@@ -7305,16 +7312,18 @@ int	SodScoreMain()
 			}
 
 			if ( sSodScore.SodNextStageNum>=0 && lpCurPlayer->MotionInfo->State!=CHRMOTION_STATE_DEAD ) {
-				if ( rsCheckHardCoreEventArea( lpCurPlayer->pX , lpCurPlayer->pY , lpCurPlayer->pZ )==TRUE && sSodScore.SodNextStageNum<100 ) {
+				int SodField = lpCurPlayer->OnStageField>=0 ? StageField[lpCurPlayer->OnStageField]->FieldCode : -1;
+				int rx , ry , rz;
+				if ( SodPlayerInArena() && sSodScore.SodNextStageNum<100 &&
+					rsGetSodRoomCenter( rsSodArenaOfField( SodField ) , sSodScore.SodNextStageNum , &rx , &ry , &rz ) ) {
 
-
-					dx = rsHardCoreEventOpenPos[sSodScore.SodNextStageNum][2].x*fONE;
-					dy = rsHardCoreEventOpenPos[sSodScore.SodNextStageNum][2].y*fONE;
-					dz = rsHardCoreEventOpenPos[sSodScore.SodNextStageNum][2].z*fONE;
+					dx = rx*fONE;
+					dy = ry*fONE;
+					dz = rz*fONE;
 
 					CloseEachPlayer();
 
-					WarpFieldNearPos( rsSOD_FIELD,dx,dz , &x, &z );
+					WarpFieldNearPos( SodField,dx,dz , &x, &z );
 
 					lpCurPlayer->SetPosi(dx,0, dz  ,0,0,0 );
 					TraceCameraPosi.x = lpCurPlayer->pX;
@@ -7339,13 +7348,15 @@ int	SodScoreMain()
 				}
 			}
 			else if ( sSodScore.SodNextStageNum==-1 ) {
-				//실패 탈락
-				dx = sField[rsSOD_VILLAGE].cX*fONE;
-				dz = sField[rsSOD_VILLAGE].cZ*fONE;
+				//실패 탈락 (to the arena's own village: Navisko or Ricarten)
+				int SodHere = lpCurPlayer->OnStageField>=0 ? StageField[lpCurPlayer->OnStageField]->FieldCode : rsSOD_FIELD;
+				int SodVillage = rsIsSodField( SodHere ) ? rsSodVillageOfField( SodHere ) : rsSOD_VILLAGE;
+				dx = sField[SodVillage].cX*fONE;
+				dz = sField[SodVillage].cZ*fONE;
 
 				CloseEachPlayer();
 
-				WarpFieldNearPos( rsSOD_VILLAGE,dx,dz , &x, &z );
+				WarpFieldNearPos( SodVillage,dx,dz , &x, &z );
 
 				lpCurPlayer->SetPosi(dx,0, dz  ,0,0,0 );
 				TraceCameraPosi.x = lpCurPlayer->pX;
@@ -7476,7 +7487,7 @@ int	DisplaySodScore()
 		}
 	}
 
-	if ( sSodScore.dwDispTime>dwPlayTime && rsCheckHardCoreEventArea( lpCurPlayer->pX , lpCurPlayer->pY , lpCurPlayer->pZ )==TRUE ) {
+	if ( sSodScore.dwDispTime>dwPlayTime && SodPlayerInArena() ) {
 
 		x=(WinSizeX/2)-80; y=8;
 
@@ -7522,6 +7533,26 @@ int	DisplaySodScore()
 			wsprintf( szBuff , "Team %d" ,  sSodScore.TeamScore[cnt2]  );
 			DrawFontImage( szBuff, x+190, y, dwColor , 0.7f );
 			y+=18;
+		}
+
+		// what the server added (smTRANS_COMMAND_SOD Temp): the next round's countdown, the team's
+		// place and the clan's score in this run
+		y = 8+24+8+28;
+		if ( sSodScore.dwNextRoundTime>dwPlayTime ) {
+			tS = (sSodScore.dwNextRoundTime-dwPlayTime)/1000;
+			wsprintf( szBuff , "Next Round %d:%02d" , tS/60 , tS%60 );
+			DrawFontImage( szBuff, x-40, y, RGBA_MAKE( 160,220,255,255 ) , 0.7f );
+			y += 20;
+		}
+		if ( sSodScore.TeamPlace>0 ) {
+			wsprintf( szBuff , "Team Rank %d" , sSodScore.TeamPlace );
+			DrawFontImage( szBuff, x-40, y, RGBA_MAKE( 255,200,80,255 ) , 0.7f );
+			y += 20;
+		}
+		if ( sSodScore.ClanScore>0 && lpCurPlayer->smCharInfo.ClassClan ) {
+			wsprintf( szBuff , "Clan %d" , sSodScore.ClanScore );
+			DrawFontImage( szBuff, x-40, y, RGBA_MAKE( 120,255,160,255 ) , 0.7f );
+			y += 20;
 		}
 	}
 

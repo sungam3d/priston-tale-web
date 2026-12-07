@@ -33,7 +33,7 @@ private:
 	int						ShopBoxByeImage1[10];
 	int						ShopBoxByeImage2[10];
 
-	int						BellaIconImage[3];
+	int						BellaIconImage[6];		// Bella_01-03, Ardor_01-03
 	
 
 	//이 아래 변수들은 건들지 마시오

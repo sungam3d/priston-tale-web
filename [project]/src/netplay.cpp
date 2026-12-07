@@ -2835,8 +2835,8 @@ int rsTRANS_SERVER::RecvMessage( smTHREADSOCK *pData )
 			//변경할 위치 받음
 			lpTransCommand = (smTRANS_COMMAND *)pData->Buff;
 
-			if ( lpTransCommand->WParam==rsSOD_FIELD && 
-				lpCurPlayer->OnStageField>=0 && StageField[lpCurPlayer->OnStageField]->FieldCode==rsSOD_VILLAGE ) {
+			if ( rsIsSodField( lpTransCommand->WParam ) &&
+				lpCurPlayer->OnStageField>=0 && StageField[lpCurPlayer->OnStageField]->FieldCode==rsSodVillageOfField( lpTransCommand->WParam ) ) {
 					//SOD 장 입장 유무 로딩화면 표시
 					if ( !BellatraEffectInitFlag ) {
 						CreateBellatraFontEffect();
@@ -3226,8 +3226,13 @@ int rsTRANS_SERVER::RecvMessage( smTHREADSOCK *pData )
 				//SOD 회계 처리
 				cSinSod2.ShowSod2MessageBox();
 			}
-			else
+			else {
+				// the entry fee and the arena come from the server now (0: an older server, level x 300)
+				extern int g_SodEntryFee , g_SodEntryArena;
+				g_SodEntryFee = lpTransCommand->LParam>0 ? lpTransCommand->LParam : 0;
+				g_SodEntryArena = lpTransCommand->SParam>0 ? lpTransCommand->SParam-1 : 0;
 				sinShowEventSmashingTV();	//SOD 입장
+			}
 
 			break;
 
@@ -12420,6 +12425,13 @@ int RecvSodGameInfomation( void *Info )
 			sSodScore.TeamScore[1] = lpTransCommand->TeamScore[1];
 			sSodScore.TeamScore[2] = lpTransCommand->TeamScore[2];
 			sSodScore.TeamScore[3] = lpTransCommand->TeamScore[3];
+			if ( lpTransCommand->Temp[0] ) {
+				// the HUD extras (SrcServer\OnSever.cpp rsTransUpdateSod)
+				sSodScore.Arena = lpTransCommand->Temp[0]-1;
+				sSodScore.TeamPlace = lpTransCommand->Temp[1];
+				sSodScore.ClanScore = lpTransCommand->Temp[2];
+				sSodScore.dwNextRoundTime = ( lpTransCommand->Temp[3]>0 && lpTransCommand->Temp[3]<3600 ) ? dwPlayTime+lpTransCommand->Temp[3]*1000 : 0;
+			}
 
 			break;
 

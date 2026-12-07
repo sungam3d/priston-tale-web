@@ -130,7 +130,7 @@ float GetRandomFloatPos( float Min , float Max );
 int GetRandomPos( int Min , int Max );
 
 //SOD벨라트라 몬스터 설정 불러오기
-int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char *szSodText , int *SodScoreDiv );
+int	Open_SODConfig( char *szFileName , void *lphCoreMonster , int *SodTax , char *szSodText , int *SodScoreDiv , const char *szKey = "BELATRA" );
 
 
 #define		JOB_CODE_MECHANICIAN		0x00000001	

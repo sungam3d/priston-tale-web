@@ -1268,6 +1268,11 @@ public:
 	int				EventCount;					//득점 카운트
 	DWORD			dwEventTime;				//이벤트 관련 시간
 	short			sEventParam[2];				//이벤트 진행 파라메터
+	int				SodArena;					// SOD arena of the NPC talked to / entered (0 Bellatra, 1 Ardor)
+	int				SodFee;						// the entry fee the NPC asked for (checked when the gold arrives)
+	int				SodClanID;					// clan at entry (SOD ledger), 0 = none
+	int				SodRound;					// last round played (ledger)
+	int				SodKarinaArena;				// arena of the last Karina talked to (tax withdrawal)
 
 	int				AreaOutCount;				//영역침범 카운터
 
@@ -2720,6 +2725,17 @@ struct rsSERVER_CONFIG	{
 	int		ClanMarkVice;			// *CLAN_MARK_VICE: vice leaders may upload the clan mark too
 	int		ClanMinCount;			// *CLAN_MIN_COUNT: members a clan needs to stay (0/1: no rule)
 	int		ClanRemoveDays;			// *CLAN_REMOVE_DAYS: days a clan may stay under that before it is removed
+	// SOD (sod.md). [0] = Bellatra (Navisko, field 30), [1] = Ardor rookie arena (Ricarten, field 73)
+	int		SodLevel[2];			// *SOD_LEVEL / *SOD_ROOKIE_LEVEL: lowest level let in
+	int		SodLevelMax[2];			// highest level let in (0 = none); rookie: one below *SOD_LEVEL
+	int		SodFeePerLevel[2];		// *SOD_FEE_PER_LEVEL / *SOD_ROOKIE_FEE_PER_LEVEL: entry fee = level x this
+	int		SodEntryHour[2];		// *SOD_ENTRY_HOUR / *SOD_ROOKIE_ENTRY_HOUR: game hour entry opens (2 game hours)
+	int		SodTeamLevels[2];		// *SOD_TEAM_LEVELS / *SOD_ROOKIE_TEAM_LEVELS: a team is full past this sum of levels
+	int		SodRookie;				// *SOD_ROOKIE: the Ricarten rookie arena is on (needs *EVENT_HARDCORE too)
+	BYTE	SodHours[24];			// *SOD_HOURS: real hours (local) SOD runs with *EVENT_HARDCORE 1; all 0 = the old 00-06, 12-18
+	int		SodSeasonDay;			// *SOD_SEASON_END <weekday 0=Sun..6> <hour>: when a season closes (like Bless Castle)
+	int		SodSeasonHour;
+	int		SodAnnounce;			// *SOD_ANNOUNCE 0: no server-wide SOD notices
 
 
 	#ifdef LOG_THE_PK
@@ -2820,6 +2836,11 @@ struct	sSOD_SCORE {
 	//////// SOD 득점 효과 /////////////
 	int		ScoreEffectCount;				//득점 효과
 
+	// from smTRANS_COMMAND_SOD Temp (servers since 2026-12-07; 0 from older ones)
+	int		Arena;							// 0 Bellatra, 1 Ardor
+	int		TeamPlace;						// my team's place 1-4
+	int		ClanScore;						// my clan's score in this run
+	DWORD	dwNextRoundTime;				// dwPlayTime when the next round starts
 };
 
 

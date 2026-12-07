@@ -2174,7 +2174,7 @@ void cINVENTORY::RButtonDown(int x , int y)
 				   	StageField[lpCurPlayer->OnStageField]->FieldCode==START_FIELD_NUM || // 리카르텐
 					StageField[lpCurPlayer->OnStageField]->FieldCode==START_FIELD_MORYON || // 필라이
 					StageField[lpCurPlayer->OnStageField]->FieldCode==rsCASTLE_FIELD || // 공성
-					StageField[lpCurPlayer->OnStageField]->FieldCode==rsSOD_FIELD || // 벨라트라
+					rsIsSodField(StageField[lpCurPlayer->OnStageField]->FieldCode) || // 벨라트라
 					StageField[lpCurPlayer->OnStageField]->FieldCode==29 ) // 유라 빌리지
 				{
 					cMessageBox.ShowMessage(MESSAGE_NO_USE_ITEM); 

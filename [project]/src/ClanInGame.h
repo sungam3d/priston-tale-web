@@ -36,6 +36,14 @@ int		rsClanWeb_Command( rsPLAYINFO *lpPlayInfo , char *szChatCommand );	// "/cla
 void	rsClanWeb_Tick();										// server timer: removes clans under *CLAN_MIN_COUNT too long
 int		rsClanWeb_UiRequest( rsPLAYINFO *lpPlayInfo , TRANS_CLAN_WEB *lpPacket );	// the clan window
 
+// ---- server: for SOD (SrcServer\SodScore.cpp). Clans by ClanID, 0 = none ----
+int		rsClan_OfChar( const char *szChaName , int *lpRank );		// lpRank: 2 owner, 1 vice, 0 member
+int		rsClan_Info( int ClanID , char *szName , char *szNote , char *szFounder , DWORD *lpMarkNum , int *lpMoney , DWORD *lpRegiTime );
+int		rsClan_AddMoney( int ClanID , int Amount );					// new balance, -1: no clan / not enough
+int		rsClan_AddPoint( int ClanID , int Points );					// clans.txt Point: all-time SOD points
+void	rsClan_Refresh( int ClanID );								// online members read their clan again
+void	rsClan_Tell( int ClanID , const char *szMsg );				// whisper to every online member
+
 // ---- client: the keep-a-clan rule the server sent (CMinCnt= / CRemoveDays=) ----
 extern	int g_ClanMinCount;										// 0: no rule
 extern	int g_ClanRemoveDays;

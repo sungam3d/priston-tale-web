@@ -108,7 +108,7 @@ static BOOL Indoors()
 	if ( !lpCurPlayer || lpCurPlayer->OnStageField<0 ) return TRUE;
 	sFIELD *f = StageField[lpCurPlayer->OnStageField];
 	if ( !f ) return TRUE;
-	return f->State==FIELD_STATE_DUNGEON || f->State==FIELD_STATE_ROOM || f->FieldCode==rsSOD_FIELD;
+	return f->State==FIELD_STATE_DUNGEON || f->State==FIELD_STATE_ROOM || rsIsSodField(f->FieldCode);
 }
 
 // The server's weather where the player is (-1: indoors / not in the world)
