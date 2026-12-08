@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -241,6 +242,73 @@ static class MinimapRender
 	static short[] FNY;
 	static float[] TU, TVv;					// 3 per texlink
 	static Mat[] Mats;
+	static int[] MatLift;					// height added to a material's faces (decals, see DecalLevels)
+
+	// The game's LiftLLDecals (smStage3d.cpp), same rule: flat faces of two materials overlapping
+	// at the same height; the one with the smaller total area goes up a unit a level.
+	static void DecalLevels()
+	{
+		int nm = Mats.Length;
+		var area = new double[nm];
+		var ents = new List<KeyValuePair<ulong,int>>();
+		var fy = new int[nF]; var bx0 = new int[nF]; var bx1 = new int[nF]; var bz0 = new int[nF]; var bz1 = new int[nF];
+		for ( int f=0; f<nF; f++ ) {
+			int m = FV[f*4+3];
+			if ( m<0 || m>=nm ) continue;
+			int a0 = FV[f*4], a1 = FV[f*4+1], a2 = FV[f*4+2];
+			if ( a0<0 || a1<0 || a2<0 || a0>=nV || a1>=nV || a2>=nV ) continue;
+			double ax = ( VX[a1]-VX[a0] )/256.0, az = ( VZ[a1]-VZ[a0] )/256.0, cx = ( VX[a2]-VX[a0] )/256.0, cz = ( VZ[a2]-VZ[a0] )/256.0;
+			area[m] += Math.Abs( ax*cz-az*cx )*0.5;
+			if ( Mats[m]==null || Mats[m].Tex==null ) continue;
+			int ylo = Math.Min( VY[a0], Math.Min( VY[a1], VY[a2] ) ), yhi = Math.Max( VY[a0], Math.Max( VY[a1], VY[a2] ) );
+			if ( yhi-ylo>128 ) continue;
+			fy[f] = ylo;
+			bx0[f] = Math.Min( VX[a0], Math.Min( VX[a1], VX[a2] ) ); bx1[f] = Math.Max( VX[a0], Math.Max( VX[a1], VX[a2] ) );
+			bz0[f] = Math.Min( VZ[a0], Math.Min( VZ[a1], VZ[a2] ) ); bz1[f] = Math.Max( VZ[a0], Math.Max( VZ[a1], VZ[a2] ) );
+			if ( bx1[f]-bx0[f]<256 || bz1[f]-bz0[f]<256 ) continue;
+			uint yq = (uint)( ( ylo>>7 )+0x40000000 );
+			int cx0 = ( bx0[f]>>8 )>>8, cx1 = ( bx1[f]>>8 )>>8, cz0 = ( bz0[f]>>8 )>>8, cz1 = ( bz1[f]>>8 )>>8;
+			if ( ( cx1-cx0+1 )*( cz1-cz0+1 )>4096 ) continue;
+			for ( int ccz=cz0; ccz<=cz1; ccz++ )
+				for ( int ccx=cx0; ccx<=cx1; ccx++ )
+					ents.Add( new KeyValuePair<ulong,int>( ( (ulong)( ccz & 0xFFFF )<<48 ) | ( (ulong)( ccx & 0xFFFF )<<32 ) | yq, f ) );
+		}
+		ents.Sort( ( p, q ) => p.Key.CompareTo( q.Key ) );
+		var hits = new int[nm*nm];
+		int n = ents.Count;
+		for ( int i=0; i<n; ) {
+			int j = i;
+			while ( j<n && ents[j].Key==ents[i].Key ) j++;
+			int k1 = j;
+			if ( j<n && ( ents[j].Key>>32 )==( ents[i].Key>>32 ) && ( ents[j].Key & 0xFFFFFFFF )==( ents[i].Key & 0xFFFFFFFF )+1 )
+				while ( k1<n && ents[k1].Key==ents[j].Key ) k1++;
+			for ( int x=i; x<j; x++ ) {
+				int fa = ents[x].Value, ma = FV[fa*4+3];
+				for ( int y=x+1; y<k1; y++ ) {
+					int fb = ents[y].Value, mb = FV[fb*4+3];
+					if ( ma==mb || Math.Abs( fy[fa]-fy[fb] )>128 ) continue;
+					int ox = Math.Min( bx1[fa], bx1[fb] )-Math.Max( bx0[fa], bx0[fb] );
+					int oz = Math.Min( bz1[fa], bz1[fb] )-Math.Max( bz0[fa], bz0[fb] );
+					if ( ox<256 || oz<256 ) continue;
+					if ( area[ma]<area[mb] ) hits[ma*nm+mb]++; else hits[mb*nm+ma]++;
+				}
+			}
+			i = j;
+		}
+		var order = new int[nm];
+		for ( int m=0; m<nm; m++ ) order[m] = m;
+		// stable, by area descending (the game's insertion sort keeps ties in index order)
+		order = order.OrderByDescending( m => area[m] ).ToArray();
+		var level = new int[nm];
+		foreach ( int m in order ) {
+			for ( int b=0; b<nm; b++ )
+				if ( hits[m*nm+b]>=4 && level[b]+1>level[m] ) level[m] = level[b]+1;
+			if ( level[m]>4 ) level[m] = 4;
+			MatLift[m] = level[m]*64;			// the game's LL_DECAL_LIFT: a quarter unit a level
+			if ( level[m]>0 && Environment.GetEnvironmentVariable( "MINIMAP_STATS" )=="1" )
+				Console.WriteLine( "decal mat {0} level {1} {2}", m, level[m], Mats[m]!=null ? Mats[m].Name : "-" );
+		}
+	}
 	static int RectL, RectT, RectR, RectB;
 
 	static bool LoadStage( string path )
@@ -388,6 +456,30 @@ static class MinimapRender
 			Console.WriteLine( "{0}x{1}", w, h );
 			return 0;
 		}
+		if ( a.Length==3 && a[0]=="-dump" ) {			// -dump <data root> <stage .smd>: materials (walkable, height, decal level)
+			DataRoot = a[1];
+			if ( !LoadStage( a[2] ) ) return 1;
+			MatLift = new int[Mats.Length];
+			DecalLevels();
+			int nm = Mats.Length;
+			var cnt = new int[nm]; var ar = new double[nm]; var ylo = new int[nm]; var yhi = new int[nm]; var flat = new int[nm];
+			for ( int m=0; m<nm; m++ ) { ylo[m] = int.MaxValue; yhi[m] = int.MinValue; }
+			for ( int f=0; f<nF; f++ ) {
+				int m = FV[f*4+3], a0 = FV[f*4], a1 = FV[f*4+1], a2 = FV[f*4+2];
+				if ( m<0 || m>=nm || a0>=nV || a1>=nV || a2>=nV ) continue;
+				cnt[m]++;
+				ar[m] += Math.Abs( ( VX[a1]-VX[a0] )/256.0*( VZ[a2]-VZ[a0] )/256.0-( VZ[a1]-VZ[a0] )/256.0*( VX[a2]-VX[a0] )/256.0 )*0.5;
+				int lo = Math.Min( VY[a0], Math.Min( VY[a1], VY[a2] ) ), hi = Math.Max( VY[a0], Math.Max( VY[a1], VY[a2] ) );
+				if ( hi-lo<=128 ) flat[m]++;
+				ylo[m] = Math.Min( ylo[m], lo ); yhi[m] = Math.Max( yhi[m], hi );
+			}
+			for ( int m=0; m<nm; m++ )
+				if ( cnt[m]>0 )
+					Console.WriteLine( "{0,4} {1,-28} floor {2} vis {3} faces {4,6} flat {5,6} area {6,9:F0} y {7,7:F1}..{8,7:F1} lift {9}", m,
+						Mats[m]!=null && Mats[m].Name!=null ? Path.GetFileName( Mats[m].Name ) : "-", Mats[m]!=null && Mats[m].Floor ? 1 : 0,
+						Mats[m]!=null && Mats[m].Visible ? 1 : 0, cnt[m], flat[m], ar[m], ylo[m]/256.0, yhi[m]/256.0, MatLift[m]/64 );
+			return 0;
+		}
 		if ( a.Length<3 ) { Console.Error.WriteLine( "MinimapRender <data root> <stage .smd> <out .jpg> [size] [roof 0|1] [quality] [skip tex,tex...]" ); return 2; }
 		DataRoot = a[0];
 		int size = a.Length>3 ? int.Parse( a[3] ) : 1024;
@@ -402,6 +494,8 @@ static class MinimapRender
 		if ( !LoadStage( a[1] ) ) return 1;
 		foreach ( var m in Mats )
 			if ( m!=null && m.Name!=null && skip.Contains( Path.GetFileName( m.Name ) ) ) m.Visible = false;
+		MatLift = new int[Mats.Length];
+		if ( a[1].IndexOf( "\\LL\\", StringComparison.OrdinalIgnoreCase )>=0 ) DecalLevels();
 		float rw = RectR-RectL, rh = RectB-RectT;
 		if ( rw<=0 || rh<=0 ) { Console.Error.WriteLine( "empty StageMapRect" ); return 1; }
 		R = size*SS;
@@ -416,7 +510,8 @@ static class MinimapRender
 				if ( v<0 || v>=nV ) return false;
 				sx[k] = ( VX[v]-RectL )/rw*R;
 				sy[k] = ( RectB-VZ[v] )/rh*R;
-				hz[k] = VY[v];
+				int fm = FV[f*4+3];
+				hz[k] = VY[v]+( fm>=0 && fm<MatLift.Length ? MatLift[fm] : 0 );
 			}
 			return true;
 		};
@@ -432,30 +527,44 @@ static class MinimapRender
 		float belowCut = floorMin-200*256;
 		bool stats = Environment.GetEnvironmentVariable( "MINIMAP_STATS" )=="1";
 		if ( stats ) {
-			var lo = new float[Mats.Length]; var hi = new float[Mats.Length]; var cnt = new int[Mats.Length];
+			var lo = new float[Mats.Length]; var hi = new float[Mats.Length]; var cnt = new int[Mats.Length]; var dn = new int[Mats.Length];
 			for ( int i=0; i<Mats.Length; i++ ) { lo[i] = float.PositiveInfinity; hi[i] = float.NegativeInfinity; }
 			for ( int f=0; f<nF; f++ ) {
 				int mi = FV[f*4+3];
 				if ( mi<0 || mi>=Mats.Length ) continue;
-				cnt[mi]++;
+				cnt[mi]++; if ( FNY[f]>0 ) dn[mi]++;
 				for ( int k=0; k<3; k++ ) { int v = FV[f*4+k]; if ( v>=0 && v<nV ) { lo[mi] = Math.Min( lo[mi], VY[v] ); hi[mi] = Math.Max( hi[mi], VY[v] ); } }
 			}
 			Console.WriteLine( "floorMin {0}", floorMin/256 );
 			for ( int i=0; i<Mats.Length; i++ )
 				if ( cnt[i]>0 && Mats[i]!=null )
-					Console.WriteLine( "mat {0,4} faces {1,6} y {2,7:F0}..{3,7:F0} floor {4} vis {5} blend {6} tr {7:F2} {8}", i, cnt[i], lo[i]/256, hi[i]/256,
-						Mats[i].Floor ? 1 : 0, Mats[i].Visible ? 1 : 0, Mats[i].Blend, Mats[i].Transparency, ( Mats[i].Tex!=null ? Mats[i].Tex.W+"x"+Mats[i].Tex.H : "-" )+" "+Mats[i].Name );
+					Console.WriteLine( "mat {0,4} down {9,6} faces {1,6} y {2,7:F0}..{3,7:F0} floor {4} vis {5} blend {6} tr {7:F2} {8}", i, cnt[i], lo[i]/256, hi[i]/256,
+						Mats[i].Floor ? 1 : 0, Mats[i].Visible ? 1 : 0, Mats[i].Blend, Mats[i].Transparency, ( Mats[i].Tex!=null ? Mats[i].Tex.W+"x"+Mats[i].Tex.H : "-" )+" "+Mats[i].Name, dn[i] );
 		}
 
 		if ( roofMode ) {
 			Roof = new float[R*R];
 			for ( int i=0; i<Roof.Length; i++ ) Roof[i] = float.PositiveInfinity;
+			// The lowest flat face under each pixel is the floor; a flat face more than a character's
+			// height above it is the ceiling, whichever way it is wound (the game draws both sides:
+			// Laxe Dungeon 1's hall ceiling faces up). A face only a little above the floor is the
+			// underside of a slab (the brick and carpet floors), not a ceiling.
+			var upLow = new float[R*R];
+			for ( int i=0; i<upLow.Length; i++ ) upLow[i] = float.PositiveInfinity;
 			for ( int f=0; f<nF; f++ ) {
-				if ( FNY[f]<=CEILING_NY ) continue;
+				if ( Math.Abs( FNY[f] )<=CEILING_NY ) continue;
+				int mi = FV[f*4+3];
+				if ( mi<0 || mi>=Mats.Length || Mats[mi]==null || !Mats[mi].Visible ) continue;
+				if ( !project( f ) ) continue;
+				Raster( sx, sy, hz, ( idx, h, b0, b1, b2 ) => { if ( h<upLow[idx] ) upLow[idx] = h; } );
+			}
+			const float headRoom = 120*256;		// about a character's height
+			for ( int f=0; f<nF; f++ ) {
+				if ( Math.Abs( FNY[f] )<=CEILING_NY ) continue;
 				int mi = FV[f*4+3];
 				if ( mi<0 || mi>=Mats.Length || Mats[mi]==null ) continue;
 				if ( !project( f ) ) continue;
-				Raster( sx, sy, hz, ( idx, h, b0, b1, b2 ) => { if ( h<Roof[idx] ) Roof[idx] = h; } );
+				Raster( sx, sy, hz, ( idx, h, b0, b1, b2 ) => { if ( h<Roof[idx] && h-upLow[idx]>headRoom ) Roof[idx] = h; } );
 			}
 		}
 
@@ -481,6 +590,7 @@ static class MinimapRender
 
 		// two passes: opaque (and alpha-tested) faces, then translucent ones over them
 		var walk = new byte[R*R];			// walkable ground drawn here
+		var matAt = new int[R*R];			// material drawn on top (for MINIMAP_PROBE)
 		byte[] nearWalk = null;
 		for ( int pass=0; pass<2; pass++ ) {
 			if ( pass==1 ) nearWalk = Dilate( walk, Math.Max( 4, R/48 ) );
@@ -544,6 +654,7 @@ static class MinimapRender
 					Color[idx] = outc;
 					Depth[idx] = h;
 					walk[idx] = (byte)( m.Floor ? 1 : 0 );
+					matAt[idx] = mi;
 				} );
 			}
 		}
@@ -622,6 +733,24 @@ static class MinimapRender
 			bm.UnlockBits( d );
 			string maskPath = Path.Combine( Path.GetDirectoryName( Path.GetFullPath( a[2] ) ), Path.GetFileNameWithoutExtension( a[2] )+"_a.jpg" );
 			bm.Save( maskPath, jpg, ep );
+		}
+		// MINIMAP_PROBE=<texture file>: at the centre of a few of its faces, what was drawn there
+		string probe = Environment.GetEnvironmentVariable( "MINIMAP_PROBE" );
+		if ( !string.IsNullOrEmpty( probe ) ) {
+			int shown = 0;
+			for ( int f=0; f<nF && shown<12; f++ ) {
+				int mi = FV[f*4+3];
+				if ( mi<0 || mi>=Mats.Length || Mats[mi]==null || Mats[mi].Name==null ) continue;
+				if ( !Path.GetFileName( Mats[mi].Name ).Equals( probe, StringComparison.OrdinalIgnoreCase ) ) continue;
+				if ( !project( f ) || f%7!=0 ) continue;
+				int px = (int)( ( sx[0]+sx[1]+sx[2] )/3 ), py = (int)( ( sy[0]+sy[1]+sy[2] )/3 );
+				if ( px<0 || py<0 || px>=R || py>=R ) continue;
+				int idx = py*R+px; shown++;
+				int top = matAt[idx];
+				Console.WriteLine( "probe face {0} ny {1} at {2},{3} h {4:F0} | drawn mat {5} {6} h {7:F0} | roof {8:F0} upLow {9:F0}", f, FNY[f], px/SS, py/SS,
+					( hz[0]+hz[1]+hz[2] )/3/256, top, Mats[top]!=null ? Path.GetFileName( Mats[top].Name ) : "-", Depth[idx]/256,
+					Roof!=null ? Roof[idx]/256 : float.NaN, float.NaN );
+			}
 		}
 		Console.WriteLine( "{0}: {1} faces, {2} materials, {3} missing textures -> {4}", Path.GetFileName( a[1] ), nF, Mats.Length, s_Missing, a[2] );
 		return 0;

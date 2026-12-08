@@ -1,6 +1,10 @@
 ﻿
 #include "smd3d.h"
 #include "smFile32.h"
+#include <math.h>
+#include <vector>
+#include <map>
+#include <algorithm>
 #ifdef PT_GFX_GL
 #include <stdlib.h>
 #include "../ptgfx/ptgfx.h"			// real-time shadows: the map mesh casts (smStage_ShadowMesh)
@@ -71,6 +75,156 @@ static int StageCameraHeight( const smSTAGE3D *st, int y )
 	h -= 1500;
 	if ( h<400 ) h = 400;
 	return h;
+}
+
+// The Laxe Lore maps lay carpets and brick paths flat on the dungeon floor at exactly the
+// floor's height (Laxe Dungeon 1: bg03 and 7 on lay_047). Nothing decided which of two equal
+// depths wins: the floor showed through in patches that changed as the camera moved. At load,
+// flat faces of two materials that overlap at the same height are found; the material with the
+// smaller total area (the carpet, not the floor it lies on) is lifted a quarter unit, a material
+// lying on a lifted one half a unit, and so on. Vertices shared with faces at another level are
+// copied. A quarter unit is ~8x the depth buffer's step at 3000 units (near 20, far 4000, 24 bits);
+// a whole unit a level poked brick paths up through ramps that rise gently off the floor.
+#define LL_DECAL_LIFT		(fONE/4)		// a quarter world unit a level
+#define LL_DECAL_FLAT		(fONE/2)		// a face is flat within half a unit; so is "same height"
+#define LL_DECAL_CELL		8				// 256-unit cells (world units >> 8)
+#define LL_DECAL_MINHITS	4
+
+struct llFlatEnt { unsigned long long Key; int Face; };
+static bool llFlatLess( const llFlatEnt &a, const llFlatEnt &b ) { return a.Key<b.Key; }
+static inline int llMin( int a, int b ) { return a<b ? a : b; }
+static inline int llMax( int a, int b ) { return a>b ? a : b; }
+
+static int LiftLLDecals( smSTAGE3D *st )
+{
+	if ( !st->Vertex || !st->Face || st->nFace<=0 || !st->smMaterialGroup ) return 0;
+	int nm = (int)st->smMaterialGroup->MaterialCount;
+	if ( nm<=1 || nm>2048 ) return 0;
+	smMATERIAL *mats = st->smMaterialGroup->smMaterial;
+	int nf = st->nFace, nv = st->nVertex;
+
+	std::vector<double> area( nm, 0.0 );
+	std::vector<llFlatEnt> ents;
+	std::vector<int> fy( nf, 0 ), bx0( nf, 0 ), bx1( nf, 0 ), bz0( nf, 0 ), bz1( nf, 0 );
+	for ( int f=0; f<nf; f++ ) {
+		smSTAGE_FACE &face = st->Face[f];
+		int m = (int)face.Vertex[3];
+		if ( m<0 || m>=nm ) continue;
+		if ( face.Vertex[0]>=(DWORD)nv || face.Vertex[1]>=(DWORD)nv || face.Vertex[2]>=(DWORD)nv ) continue;
+		smSTAGE_VERTEX *v0 = &st->Vertex[face.Vertex[0]], *v1 = &st->Vertex[face.Vertex[1]], *v2 = &st->Vertex[face.Vertex[2]];
+		double ax = (double)( v1->x-v0->x )/fONE, az = (double)( v1->z-v0->z )/fONE;
+		double cx = (double)( v2->x-v0->x )/fONE, cz = (double)( v2->z-v0->z )/fONE;
+		area[m] += fabs( ax*cz-az*cx )*0.5;
+		if ( !mats[m].TextureCounter && !mats[m].AnimTexCounter ) continue;		// collision only
+		int ylo = llMin( v0->y, llMin( v1->y, v2->y ) ), yhi = llMax( v0->y, llMax( v1->y, v2->y ) );
+		if ( yhi-ylo>LL_DECAL_FLAT ) continue;
+		fy[f] = ylo;
+		bx0[f] = llMin( v0->x, llMin( v1->x, v2->x ) ); bx1[f] = llMax( v0->x, llMax( v1->x, v2->x ) );
+		bz0[f] = llMin( v0->z, llMin( v1->z, v2->z ) ); bz1[f] = llMax( v0->z, llMax( v1->z, v2->z ) );
+		if ( bx1[f]-bx0[f]<fONE || bz1[f]-bz0[f]<fONE ) continue;			// a sliver
+		unsigned int yq = (unsigned int)( ( ylo>>7 )+0x40000000 );			// half-unit steps
+		int cx0 = ( bx0[f]>>FLOATNS )>>LL_DECAL_CELL, cx1 = ( bx1[f]>>FLOATNS )>>LL_DECAL_CELL;
+		int cz0 = ( bz0[f]>>FLOATNS )>>LL_DECAL_CELL, cz1 = ( bz1[f]>>FLOATNS )>>LL_DECAL_CELL;
+		if ( ( cx1-cx0+1 )*( cz1-cz0+1 )>4096 ) continue;
+		for ( int ccz=cz0; ccz<=cz1; ccz++ )
+			for ( int ccx=cx0; ccx<=cx1; ccx++ ) {
+				llFlatEnt e;
+				e.Key = ( (unsigned long long)( ccz & 0xFFFF )<<48 ) | ( (unsigned long long)( ccx & 0xFFFF )<<32 ) | yq;
+				e.Face = f;
+				ents.push_back( e );
+			}
+	}
+	if ( ents.empty() ) return 0;
+	std::sort( ents.begin(), ents.end(), llFlatLess );
+
+	// overlapping pairs of different materials at the same height, counted per material pair
+	std::vector<int> hits( (size_t)nm*nm, 0 );
+	size_t n = ents.size();
+	for ( size_t i=0; i<n; ) {
+		size_t j = i;
+		while ( j<n && ents[j].Key==ents[i].Key ) j++;
+		// this run, and the next one if it is the same cell one half-unit step higher
+		size_t k1 = j;
+		if ( j<n && ( ents[j].Key>>32 )==( ents[i].Key>>32 ) && ( ents[j].Key & 0xFFFFFFFFull )==( ents[i].Key & 0xFFFFFFFFull )+1 )
+			while ( k1<n && ents[k1].Key==ents[j].Key ) k1++;
+		for ( size_t a=i; a<j; a++ ) {
+			int fa = ents[a].Face, ma = (int)st->Face[fa].Vertex[3];
+			for ( size_t b=a+1; b<k1; b++ ) {
+				int fb = ents[b].Face, mb = (int)st->Face[fb].Vertex[3];
+				if ( ma==mb ) continue;
+				if ( abs( fy[fa]-fy[fb] )>LL_DECAL_FLAT ) continue;
+				int ox = llMin( bx1[fa], bx1[fb] )-llMax( bx0[fa], bx0[fb] );
+				int oz = llMin( bz1[fa], bz1[fb] )-llMax( bz0[fa], bz0[fb] );
+				if ( ox<fONE || oz<fONE ) continue;
+				if ( area[ma]<area[mb] ) hits[(size_t)ma*nm+mb]++;
+				else hits[(size_t)mb*nm+ma]++;
+			}
+		}
+		i = j;
+	}
+
+	// levels, biggest material first: one more than the highest material it lies on
+	std::vector<int> order( nm ), level( nm, 0 );
+	for ( int m=0; m<nm; m++ ) order[m] = m;
+	for ( int a=1; a<nm; a++ ) {				// insertion sort by area, descending
+		int m = order[a], b = a-1;
+		while ( b>=0 && area[order[b]]<area[m] ) { order[b+1] = order[b]; b--; }
+		order[b+1] = m;
+	}
+	int lifted = 0;
+	for ( int a=0; a<nm; a++ ) {
+		int m = order[a];
+		for ( int b=0; b<nm; b++ )
+			if ( hits[(size_t)m*nm+b]>=LL_DECAL_MINHITS && level[b]+1>level[m] ) level[m] = level[b]+1;
+		if ( level[m]>4 ) level[m] = 4;
+		if ( level[m] ) lifted++;
+	}
+	if ( !lifted ) return 0;
+
+	// vertices go up with their faces' level; one used at two levels is copied
+	std::vector<int> vlev( nv, -1 );
+	for ( int f=0; f<nf; f++ ) {
+		smSTAGE_FACE &face = st->Face[f];
+		int m = (int)face.Vertex[3];
+		if ( m<0 || m>=nm ) continue;
+		for ( int c=0; c<3; c++ )
+			if ( face.Vertex[c]<(DWORD)nv && vlev[face.Vertex[c]]<0 ) vlev[face.Vertex[c]] = level[m];
+	}
+	std::vector<int> srcV, srcLev;				// per copy: the vertex copied, its level
+	std::map<long long,int> copies;				// vertex*8+level -> new index
+	for ( int f=0; f<nf; f++ ) {
+		smSTAGE_FACE &face = st->Face[f];
+		int m = (int)face.Vertex[3];
+		if ( m<0 || m>=nm ) continue;
+		for ( int c=0; c<3; c++ ) {
+			DWORD v = face.Vertex[c];
+			if ( v>=(DWORD)nv || vlev[v]==level[m] ) continue;
+			long long key = (long long)v*8+level[m];
+			std::map<long long,int>::iterator it = copies.find( key );
+			int idx;
+			if ( it!=copies.end() ) idx = it->second;
+			else {
+				idx = nv+(int)srcV.size();
+				srcV.push_back( (int)v ); srcLev.push_back( level[m] );
+				copies[key] = idx;
+			}
+			face.Vertex[c] = (DWORD)idx;
+		}
+	}
+	if ( !srcV.empty() ) {
+		smSTAGE_VERTEX *nvx = new smSTAGE_VERTEX[ nv+srcV.size() ];
+		memcpy( nvx, st->Vertex, sizeof( smSTAGE_VERTEX )*nv );
+		for ( size_t q=0; q<srcV.size(); q++ ) {
+			nvx[nv+q] = st->Vertex[srcV[q]];
+			nvx[nv+q].y += srcLev[q]*LL_DECAL_LIFT;
+		}
+		delete st->Vertex;
+		st->Vertex = nvx;
+		st->nVertex = nv+(int)srcV.size();
+	}
+	for ( int v=0; v<nv; v++ )
+		if ( vlev[v]>0 ) st->Vertex[v].y += vlev[v]*LL_DECAL_LIFT;
+	return lifted;
 }
 
 //임시 페이스 목록 저장 장소
@@ -2833,7 +2987,9 @@ int	smSTAGE3D::LoadFile( char *szFile )
 	//핸들 닫구 종료
 	CloseHandle( hFile );
 
-	CalcSumCount++; 
+	if ( IsLLStage( this ) ) LiftLLDecals( this );		// carpets just above the floor they lie on
+
+	CalcSumCount++;
 
 	return TRUE;
 }
