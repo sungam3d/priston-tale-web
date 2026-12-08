@@ -1874,14 +1874,16 @@ int smSTAGE3D::GetHeight2( int x, int z )
 }
 
 // The ground under the camera, which the camera is kept above. GetHeight takes the highest
-// surface, so under an arch or in a cave the camera jumped onto the roof. On the Laxe maps
-// the lowest roof (a face pointing down) above refY - the player's height - hides everything
-// on top of it: the camera keeps to the floor under the arch, and still rises over a hill
-// (no roof between it and the player). The original maps keep GetHeight.
+// surface, so under an arch, a bridge or in a cave the camera jumped onto the roof. Here the
+// lowest roof (a face pointing down) above refY - the player's height - hides everything on
+// top of it: the camera keeps to the floor under the arch, and still rises over a hill (no
+// roof between it and the player). On every map. The original maps' invisible collision
+// meshes are not wound consistently, so there a face of either side counts as ground; on the
+// Laxe maps a ceiling never does.
 int smSTAGE3D::GetCameraHeight( int x, int z, int refY )
 {
 	if ( !Head ) return 0;
-	if ( !IsLLStage( this ) ) return GetHeight( x, z );
+	int noCeil = IsLLStage( this );
 
 	int lx = ( x >> (6+FLOATNS) ) & 0xFF;
 	int lz = ( z >> (6+FLOATNS) ) & 0xFF;
@@ -1902,7 +1904,7 @@ int smSTAGE3D::GetCameraHeight( int x, int z, int refY )
 	}
 	for( cnt=1; cnt<num+1; cnt++ ) {
 		face = &Face[ StageArea[lx][lz][cnt] ];
-		if ( face->VectNormal[1]<=LL_CEILING_NY && smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
+		if ( !IS_CEILING( face ) && smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
 			he = GetPolyHeight( face, x, z );
 			if ( he!=CLIP_OUT && he<roof && he>height ) height = he;
 		}

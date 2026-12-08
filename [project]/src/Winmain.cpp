@@ -5867,7 +5867,7 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 	cy = y+16*fONE;
 
 	if ( !DebugPlayer ) {
-		// keep the camera above the ground; on the Laxe maps not on top of a roof over the player
+		// keep the camera above the ground, but not on top of a roof over the player
 		int camRefY = lpCurPlayer ? lpCurPlayer->pY+16*fONE : y;
 		if ( smGameStage[0] ) {
 			mapY = (smGameStage[0]->GetCameraHeight( x , z , camRefY ));

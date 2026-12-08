@@ -2839,7 +2839,17 @@ int LoadFieldMap( int PosNum , sFIELD *lpField , smSTAGE3D *lpStage )
 
 
 	if ( lpField->szNameMap[0] ) {
-		sCompactMap[PosNum].hTexHandle = smTexture.Add( lpField->szNameMap, 0 );
+		// high-res render (tools\minimap) next to the old .tga: field\map\<name>_hd.tga
+		// (32-bit, transparent outside the map so the next field shows, like the old one)
+		char szMapFile[80];
+		lstrcpy( szMapFile, lpField->szNameMap );
+		int len = lstrlen( szMapFile );
+		if ( len>4 && lstrcmpi( szMapFile+len-4, ".tga" )==0 ) {
+			lstrcpy( szMapFile+len-4, "_hd.tga" );
+			if ( GetFileAttributes( szMapFile )==INVALID_FILE_ATTRIBUTES )
+				lstrcpy( szMapFile, lpField->szNameMap );
+		}
+		sCompactMap[PosNum].hTexHandle = smTexture.Add( szMapFile, 0 );
 		sCompactMap[PosNum].hTexHandle->TexSwapMode = FALSE;
 
 		sCompactMap[PosNum].rx = (lpStage->StageMapRect.right - lpStage->StageMapRect.left)>>FLOATNS;

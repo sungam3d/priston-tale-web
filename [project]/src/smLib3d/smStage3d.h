@@ -109,7 +109,7 @@ public:
 	int GetHeight( int x, int z  );
 	//페이스에 해당하는 높이를 구한다
 	int GetHeight2( int x, int z );
-	// the ground the camera is kept above (Laxe maps: ignores what is on top of a roof)
+	// the ground the camera is kept above (ignores what is on top of a roof over refY)
 	int GetCameraHeight( int x, int z, int refY );
 
 	//이동할 위치의 장애물을 검사한다
