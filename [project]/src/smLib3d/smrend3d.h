@@ -32,7 +32,11 @@ struct D3DTLVERTEX8 {
 #define RENDER_FACE_MAX		20000
 #define RENDER_VERTEX_MAX	20000
 
+#ifdef PT_WEB
+#define TEMPTEXLINK_MAX		120000		// one per clipped face: the web draw distance and the Laxe Lore maps clip far more
+#else
 #define TEMPTEXLINK_MAX		20000
+#endif
 #define REND_LIGHT_MAX		64
 
 //기본 클리핑 설정 값

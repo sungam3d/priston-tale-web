@@ -2652,9 +2652,27 @@ int RendSightOffset = 0;
 int SetRendSight()
 {
 #ifdef PT_WEB
-	if ( s_WebViewCells>0 ) {					// page draw distance setting (map cells)
-		ViewPointLen = s_WebViewCells * SizeMAPCELL;
-		ccDistZMin   = ViewPointLen - (20 + s_WebViewCells/8) * SizeMAPCELL;	// far colour fade starts here
+	int cells = s_WebViewCells;					// page draw distance setting (map cells), 0 = the game's
+	// The Laxe Lore dungeons and caves pack ~700k faces into a small area. The render buffers
+	// are guarded and filled nearest-first, but a very long sight there still costs frame rate,
+	// so cap it. The usual fade (20+ cells) would darken nearly all of a short sight, so these
+	// maps fade only over the last LL_DUNGEON_FADE cells.
+	int llDungeon = 0;
+	if ( lpCurPlayer && lpCurPlayer->OnStageField>=0 && lpCurPlayer->OnStageField<2 ) {
+		sFIELD *f = StageField[ lpCurPlayer->OnStageField ];
+		if ( f && f->State==FIELD_STATE_DUNGEON && ( strstr( f->szName, "\\LL\\" ) || strncmp( f->szName, "LL\\", 3 )==0 ) ) {
+			const int LL_DUNGEON_VIEW = 40;
+			llDungeon = 1;
+			if ( cells<=0 || cells>LL_DUNGEON_VIEW ) cells = LL_DUNGEON_VIEW;
+		}
+	}
+	if ( cells>0 ) {
+		const int LL_DUNGEON_FADE = 12;
+		ViewPointLen = cells * SizeMAPCELL;
+		if ( llDungeon )
+			ccDistZMin = ViewPointLen - LL_DUNGEON_FADE * SizeMAPCELL;
+		else
+			ccDistZMin = ViewPointLen - (20 + cells/8) * SizeMAPCELL;	// far colour fade starts here
 		if ( ccDistZMin<ViewPointLen/3 ) ccDistZMin = ViewPointLen/3;
 		return TRUE;
 	}
@@ -5849,8 +5867,10 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 	cy = y+16*fONE;
 
 	if ( !DebugPlayer ) {
+		// keep the camera above the ground; on the Laxe maps not on top of a roof over the player
+		int camRefY = lpCurPlayer ? lpCurPlayer->pY+16*fONE : y;
 		if ( smGameStage[0] ) {
-			mapY = (smGameStage[0]->GetHeight( x , z ));
+			mapY = (smGameStage[0]->GetCameraHeight( x , z , camRefY ));
 			if ( y<mapY ) {
 				y = mapY;
 				y +=8<<FLOATNS;
@@ -5858,7 +5878,7 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 			if ( mapY>CLIP_OUT ) Mapfl++;
 		}
 		if ( smGameStage[1] ) {
-			mapY = (smGameStage[1]->GetHeight( x , z ));
+			mapY = (smGameStage[1]->GetCameraHeight( x , z , camRefY ));
 			if ( y<mapY ) {
 				y = mapY;
 				y +=8<<FLOATNS;

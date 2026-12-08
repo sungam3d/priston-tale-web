@@ -12,6 +12,67 @@
 // server crashed in CheckNextMove (2026-12-02). Now bigger, and filling stops at the end.
 #define SMSFACE_MAX		16384
 
+// Laxe Lore stages (fields 84-93, loaded from Field\LL\...). Their caves and dungeons have roofs:
+// the engine took the highest surface under a point as the floor, so a spawn landed on the roof
+// (on top of the cave, or black in the dungeons). On these stages a face that faces down (a
+// ceiling or a roof seen from inside; VectNormal y > 0 is downward here) is never a floor; it
+// still blocks as a wall. Their faces' winding is reliable (converted from Gamebryo meshes);
+// the original maps' invisible collision meshes are not, so they keep the old rule. A table,
+// not a member: smSTAGE3D's size is fixed by the .smd file layout.
+#define LL_STAGE_MAX		64
+#define LL_CEILING_NY		4096			// about 7 degrees past vertical
+static smSTAGE3D *s_LLStages[ LL_STAGE_MAX ];
+
+static void SetLLStage( smSTAGE3D *st, int on )
+{
+	int cnt, freeSlot = -1;
+	for( cnt=0; cnt<LL_STAGE_MAX; cnt++ ) {
+		if ( s_LLStages[cnt]==st ) {
+			if ( !on ) s_LLStages[cnt] = 0;
+			return;
+		}
+		if ( !s_LLStages[cnt] && freeSlot<0 ) freeSlot = cnt;
+	}
+	if ( on && freeSlot>=0 ) s_LLStages[freeSlot] = st;
+}
+
+static int IsLLStage( const smSTAGE3D *st )
+{
+	for( int cnt=0; cnt<LL_STAGE_MAX; cnt++ )
+		if ( s_LLStages[cnt]==st ) return TRUE;
+	return FALSE;
+}
+
+static int IsLLStageFile( const char *szFile )
+{
+	char low[256];
+	int cnt;
+	for( cnt=0; szFile[cnt] && cnt<255; cnt++ ) low[cnt] = (char)tolower( (unsigned char)szFile[cnt] );
+	low[cnt] = 0;
+	return strstr( low, "\\ll\\" )!=NULL || strncmp( low, "ll\\", 3 )==0;
+}
+
+// in the height functions: noCeil = IsLLStage( this )
+#define IS_CEILING( face )	( noCeil && (face)->VectNormal[1]>LL_CEILING_NY )
+
+// MakeMapTable picks the visible map cells by casting the view's corner rays onto a ground
+// plane CameraY below the camera. The original maps have their ground near height 0, so
+// DrawStage uses the camera's height less 1500. The Laxe dungeons' floors are at 3200-3500:
+// the plane was far below the real floor, the bottom rays met it far ahead, and the cells
+// between the bottom of the screen and the player were never drawn. On the Laxe maps the
+// plane is measured from the player's floor instead: the client sets smStageFloorRefY
+// (world units) each frame, CLIP_OUT when there is no player.
+int smStageFloorRefY = CLIP_OUT;
+
+static int StageCameraHeight( const smSTAGE3D *st, int y )
+{
+	int h = y>>FLOATNS;
+	if ( smStageFloorRefY!=CLIP_OUT && IsLLStage( st ) ) h -= smStageFloorRefY;
+	h -= 1500;
+	if ( h<400 ) h = 400;
+	return h;
+}
+
 //임시 페이스 목록 저장 장소
 smSTAGE_FACE *smFaceList[ SMSFACE_MAX ];
 int	smFaceListCnt;
@@ -619,6 +680,7 @@ int smSTAGE3D::CheckNextMove( POINT3D *Posi, POINT3D *Angle , POINT3D *MovePosi,
 	int	whe;
 
 	hy = (ObjHeight+fONE*16384);
+	int noCeil = IsLLStage( this );
 
 	acnt = MakeAreaFaceList( Posi->x-fONE*64*1 , Posi->z-fONE*64*1 , fONE*64*2 , fONE*64*2 , Posi->y+hy , Posi->y-hy );
 
@@ -639,7 +701,7 @@ int smSTAGE3D::CheckNextMove( POINT3D *Posi, POINT3D *Angle , POINT3D *MovePosi,
 		face = smFaceList[cnt];
 
 		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
-				he = GetPolyHeight( face , ep.x, ep.z );
+				he = IS_CEILING( face ) ? CLIP_OUT : GetPolyHeight( face , ep.x, ep.z );
 				if ( he!=CLIP_OUT ) {
 					hy = he-ep.y;
 					if ( hy< Stage_StepHeight ) {//10*fONE ) {
@@ -736,6 +798,7 @@ int smSTAGE3D::GetFloorHeight( int x, int y, int z , int ObjHeight )
 	int acnt;
 
 	hy = (ObjHeight+fONE*16384);
+	int noCeil = IsLLStage( this );
 
 	acnt = MakeAreaFaceList( x-fONE*64*1 , z-fONE*64*1 , fONE*64*2 , fONE*64*2 , y+hy , y-hy );
 
@@ -747,7 +810,7 @@ int smSTAGE3D::GetFloorHeight( int x, int y, int z , int ObjHeight )
 
 		face = smFaceList[cnt];
 
-		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
+		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE && !IS_CEILING( face ) ) {
 
 				he = GetPolyHeight( face , x, z );
 				if ( he!=CLIP_OUT ) {
@@ -820,6 +883,7 @@ int smSTAGE3D::GetEmptyHeight( int x, int y, int z , int ObjHeight )
 	fchk = 0;
 
 	hy = (ObjHeight+fONE*16384);
+	int noCeil = IsLLStage( this );
 
 	acnt = MakeAreaFaceList( x-fONE*64*1 , z-fONE*64*1 , fONE*64*2 , fONE*64*2 , y+hy , y-hy );
 
@@ -831,7 +895,7 @@ int smSTAGE3D::GetEmptyHeight( int x, int y, int z , int ObjHeight )
 
 		face = smFaceList[cnt];
 
-		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
+		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE && !IS_CEILING( face ) ) {
 
 				he = GetPolyHeight( face , x, z );
 				if ( he!=CLIP_OUT ) {
@@ -859,6 +923,7 @@ int smSTAGE3D::CheckFloorFaceHeight( int x, int y, int z , int hSize )
 	int acnt;
 	int he;
 	int hy = fONE*16384;
+	int noCeil = IsLLStage( this );
 
 	acnt = MakeAreaFaceList( x-fONE*64*1 , z-fONE*64*1 , fONE*64*2 , fONE*64*2 , y+hy , y-hy );
 
@@ -866,7 +931,7 @@ int smSTAGE3D::CheckFloorFaceHeight( int x, int y, int z , int hSize )
 
 	for( cnt=0;cnt<acnt;cnt++ ) {
 		face = smFaceList[cnt];
-		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
+		if ( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE && !IS_CEILING( face ) ) {
 			he = abs(GetPolyHeight( face , x, z )-y);
 			if ( he<height ) height = he;
 			if ( he<=hSize ) return 0;
@@ -1062,6 +1127,7 @@ int smSTAGE3D::Init( int nv , int nf )
 int smSTAGE3D::Close()
 {
 	Head = 0;
+	SetLLStage( this, FALSE );
 /*
 	int cnt,cnt2;
 	int num;
@@ -1715,14 +1781,15 @@ int smSTAGE3D::GetAreaHeight( int ax, int az , int x, int z )
 
 	CalcSum = CalcSumCount;
 	height	= -200*fONE;
+	int noCeil = IsLLStage( this );
 
-	if ( StageArea[lx][lz] ) {							//영역 
+	if ( StageArea[lx][lz] ) {							//영역
 		num = StageArea[lx][lz][0];						//영역에 포함된 페이스 수
 		for( cnt=1;cnt<num+1;cnt++ ) {
 			fnum = StageArea[lx][lz][cnt];
 			face = &Face[ fnum ];
 
-			if ( face->CalcSum!=CalcSum && smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
+			if ( face->CalcSum!=CalcSum && smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE && !IS_CEILING( face ) ) {
 				face->CalcSum = CalcSum;
 				he = GetPolyHeight( face , x, z );
 				if ( he!=CLIP_OUT && he>height ) height = he;
@@ -1749,16 +1816,17 @@ int smSTAGE3D::GetAreaHeight2( int ax, int az , int x, int z )
 
 	CalcSum = CalcSumCount;
 	height	= -200*fONE;
+	int noCeil = IsLLStage( this );
 
-	if ( StageArea[lx][lz] ) {							//영역 
+	if ( StageArea[lx][lz] ) {							//영역
 		num = StageArea[lx][lz][0];						//영역에 포함된 페이스 수
 		for( cnt=1;cnt<num+1;cnt++ ) {
 			fnum = StageArea[lx][lz][cnt];
 			face = &Face[ fnum ];
 
-			//if ( face->CalcSum!=CalcSum && 
+			//if ( face->CalcSum!=CalcSum &&
 			//	( smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE || smMaterial[ face->Vertex[3] ].Transparency!=0 ) ) {
-			if ( face->CalcSum!=CalcSum ) {
+			if ( face->CalcSum!=CalcSum && !( noCeil && face->VectNormal[1]>LL_CEILING_NY ) ) {
 				face->CalcSum = CalcSum;
 				he = GetPolyHeight( face , x, z );
 				if ( he!=CLIP_OUT && he>height ) height = he;
@@ -1802,6 +1870,43 @@ int smSTAGE3D::GetHeight2( int x, int z )
 
 	CalcSumCount ++;
 
+	return height;
+}
+
+// The ground under the camera, which the camera is kept above. GetHeight takes the highest
+// surface, so under an arch or in a cave the camera jumped onto the roof. On the Laxe maps
+// the lowest roof (a face pointing down) above refY - the player's height - hides everything
+// on top of it: the camera keeps to the floor under the arch, and still rises over a hill
+// (no roof between it and the player). The original maps keep GetHeight.
+int smSTAGE3D::GetCameraHeight( int x, int z, int refY )
+{
+	if ( !Head ) return 0;
+	if ( !IsLLStage( this ) ) return GetHeight( x, z );
+
+	int lx = ( x >> (6+FLOATNS) ) & 0xFF;
+	int lz = ( z >> (6+FLOATNS) ) & 0xFF;
+	int height = -200*fONE;
+	int roof = 0x7FFFFFFF;
+	int cnt, he, num;
+	smSTAGE_FACE *face;
+
+	if ( !StageArea[lx][lz] ) return height;
+	num = StageArea[lx][lz][0];
+
+	for( cnt=1; cnt<num+1; cnt++ ) {
+		face = &Face[ StageArea[lx][lz][cnt] ];
+		if ( face->VectNormal[1]>LL_CEILING_NY ) {
+			he = GetPolyHeight( face, x, z );
+			if ( he!=CLIP_OUT && he>refY && he<roof ) roof = he;
+		}
+	}
+	for( cnt=1; cnt<num+1; cnt++ ) {
+		face = &Face[ StageArea[lx][lz][cnt] ];
+		if ( face->VectNormal[1]<=LL_CEILING_NY && smMaterial[ face->Vertex[3] ].MeshState & SMMAT_STAT_CHECK_FACE ) {
+			he = GetPolyHeight( face, x, z );
+			if ( he!=CLIP_OUT && he<roof && he>height ) height = he;
+		}
+	}
 	return height;
 }
 
@@ -2113,25 +2218,56 @@ int smSTAGE3D::RenderGeom()
 	//렌더링용 임시 버퍼 초기화 ( 버텍스 포인터 알려줌 )
 	smRender.InitStageMesh ( Vertex , SumCount );
 
-	for( h=MapPosiTop; h<MapPosiBot ; h++ ) {
+	// Cells nearest the camera first, in square rings around the camera's cell. The render
+	// buffers have a limit; on the dense Laxe Lore maps with a long draw distance it is
+	// reached, and the faces left out must be the far ones. Row by row from the top, the
+	// ground at the player's feet was left out (Wind Forest Village: the ground cut out and
+	// the screen behind it smeared); row by row outward from the camera, a whole row 40 cells
+	// long went in before the rows beside the camera (Laxe dungeons: floor near the camera
+	// missing).
+	int camH = CameraZ >> ShiftMAPCELL_DIV;
+	int camW = CameraX >> ShiftMAPCELL_DIV;
+	int ringMax = 0;
+	for( h=MapPosiTop; h<MapPosiBot; h++ ) {
 		x1 = MapPosiLeft[ h&0xFF ];
 		x2 = MapPosiRight[ h&0xFF ];
-		if ( x1>x2 ) { 	t=x1; x1=x2 ; x2=t; }  // x1<->x2 바꿈
-		clipH = h&0xFF;
+		if ( x1>x2 ) { t=x1; x1=x2; x2=t; }
+		if ( x1>=x2 ) continue;
+		int d = abs( h-camH );
+		if ( abs( x1-camW )>d ) d = abs( x1-camW );
+		if ( abs( x2-1-camW )>d ) d = abs( x2-1-camW );
+		if ( d>ringMax ) ringMax = d;
+	}
 
-		for( w=x1; w<x2 ; w++ ) {
-			clipW = w&0xFF;
-			if ( StageArea[clipW][clipH] ) {					//렌더링 될 영역 
-				num = StageArea[clipW][clipH][0];				//영역에 포함된 페이스 수
+	for( int ring=0; ring<=ringMax; ring++ ) {
+		for( h=camH-ring; h<=camH+ring; h++ ) {
+			if ( h<MapPosiTop || h>=MapPosiBot ) continue;
 
-				for( cnt=1;cnt<num+1;cnt++ ) {
-					fnum = StageArea[clipW][clipH][cnt];
-					face = &Face[ fnum ];
-//					if ( face->sum != SumCount && CheckFace!=face ) {
-					if ( face->sum != SumCount && !IsWrappedFace( Vertex, face, CameraX<<FLOATNS, CameraZ<<FLOATNS ) ) { //&& (smMaterial[Face[ fnum ].Vertex[3]].UseState&Display sMATS_SCRIPT_NOTVIEW) ) {
-						rendface = smRender.AddStageFace( face );			// 렌더링 페이스로 추가
+			x1 = MapPosiLeft[ h&0xFF ];
+			x2 = MapPosiRight[ h&0xFF ];
+			if ( x1>x2 ) { 	t=x1; x1=x2 ; x2=t; }  // x1<->x2 바꿈
+			if ( x1>=x2 ) continue;
+			clipH = h&0xFF;
+
+			// the ring's top and bottom rows are whole; the rows between only have its two ends
+			int edgeRow = ( h==camH-ring || h==camH+ring );
+			int step = ( edgeRow || ring==0 ) ? 1 : 2*ring;
+
+			for( w=camW-ring; w<=camW+ring; w+=step ) {
+				if ( w<x1 || w>=x2 ) continue;
+
+				clipW = w&0xFF;
+				if ( StageArea[clipW][clipH] ) {					//렌더링 될 영역
+					num = StageArea[clipW][clipH][0];				//영역에 포함된 페이스 수
+
+					for( cnt=1;cnt<num+1;cnt++ ) {
+						fnum = StageArea[clipW][clipH][cnt];
+						face = &Face[ fnum ];
+						if ( face->sum != SumCount && !IsWrappedFace( Vertex, face, CameraX<<FLOATNS, CameraZ<<FLOATNS ) ) {
+							rendface = smRender.AddStageFace( face );			// 렌더링 페이스로 추가
+						}
+						k++;
 					}
-					k++;
 				}
 			}
 		}
@@ -2165,8 +2301,7 @@ int smSTAGE3D::DrawStage(int x , int y, int z, int angX, int angY, int angZ , sm
 	CameraY = y>>FLOATNS;
 	CameraZ = z>>FLOATNS;
 
-	CameraY -= 1500;
-	if (CameraY<400) CameraY=400;
+	CameraY = StageCameraHeight( this, y );
 
 	CameraAngX = GetRadian( angX );
 	CameraAngY = GetRadian( angY );
@@ -2262,8 +2397,7 @@ int smSTAGE3D::DrawStage2(int x , int y, int z, int angX, int angY, int angZ , s
 	CameraY = y>>FLOATNS;
 	CameraZ = z>>FLOATNS;
 
-	CameraY -= 1500;
-	if (CameraY<400) CameraY=400;
+	CameraY = StageCameraHeight( this, y );
 
 	CameraAngX = GetRadian( angX );
 	CameraAngY = GetRadian( angY );
@@ -2326,8 +2460,7 @@ int smSTAGE3D::DrawOpeningStage(int x, int y, int z, int angX, int angY, int ang
 	CameraY = y>>FLOATNS;
 	CameraZ = z>>FLOATNS;
 
-	CameraY -= 1500;
-	if (CameraY<400) CameraY=400;
+	CameraY = StageCameraHeight( this, y );
 
 	CameraAngX = GetRadian( angX );
 	CameraAngY = GetRadian( angY );
@@ -2572,6 +2705,7 @@ int	smSTAGE3D::LoadFile( char *szFile )
 		CloseHandle( hFile );
 		return FALSE;
 	}
+	SetLLStage( this, IsLLStageFile( szFile ) );		// ceilings are not floors there
 
 	//클래스의 내용을 읽음
 #ifdef _WIN64

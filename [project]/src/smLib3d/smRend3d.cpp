@@ -42,6 +42,18 @@ int g_smClipWidthMul = fONE;
 	(int)( ( ( (long long)(v) ) << SMSHIFT_PERSPECTIVE_WIDTH ) * g_smClipWidthMul >> FLOATNS ) : \
 	(int)( (v) << SMSHIFT_PERSPECTIVE_WIDTH ) )
 
+// The clip maths in 32 bits overflowed on the Laxe Lore maps' big triangles (an edge over
+// ~4096 units, or a corner far behind the camera): the clipped pieces landed anywhere and
+// the floor between the camera and the player vanished, changing as the camera turned.
+// v * mult >> FLOATNS in 64 bits, kept well inside int so sums of two stay valid.
+static inline int smMulH( int v, int mult )
+{
+	long long r = ( (long long)v * mult ) >> FLOATNS;
+	if ( r>0x1FFFFFFF ) r = 0x1FFFFFFF;
+	if ( r<-0x1FFFFFFF ) r = -0x1FFFFFFF;
+	return (int)r;
+}
+
 #define smCLIP_DETAIL			(fONE*8)
 #define smCLIP_DETAIL_SHIFT		(FLOATNS+3)
 
@@ -993,6 +1005,10 @@ int smRENDER3D::AddRendTempTexLink( smRENDFACE *lpRendFace , DWORD *hTex ,
 	int cnt;
 	smTEXLINK	*tl;
 
+	// Full: nothing checked this before, and the overflow ran into RendMatrial / RendMatrialList
+	// right behind it (junk materials, crash in SetTexture/ClipRendFace on the Laxe Lore maps).
+	if ( nTempTexLink>=TEMPTEXLINK_MAX ) return -1;
+
 	//좌표설정
 	TempTexLink[ nTempTexLink ].u[0] = u0;
 	TempTexLink[ nTempTexLink ].v[0] = v0;
@@ -1247,7 +1263,7 @@ smRENDVERTEX *smRENDER3D::AddStageVertex ( smSTAGE_VERTEX *sv , smMATERIAL *lpMa
 				if ( z<=ad ) ClipStatus |=SMCLIP_RIGHT;
 			}
 			// 45도 클립핑 , 상하
-			ad = ( abs( y ) * SMMULT_PERSPECTIVE_HEIGHT ) >>FLOATNS;
+			ad = smMulH( abs( y ), SMMULT_PERSPECTIVE_HEIGHT );
 
 			if ( y<0 ) {
 				if ( z<=ad ) ClipStatus |=SMCLIP_BOTTOM;
@@ -1482,7 +1498,7 @@ smRENDVERTEX *smRENDER3D::AddObjectVertex ( smVERTEX *sv, DWORD dwObjHead )
 			}
 
 			// 45도 클립핑 , 상하
-			ad = ( abs( y ) * SMMULT_PERSPECTIVE_HEIGHT ) >>FLOATNS;
+			ad = smMulH( abs( y ), SMMULT_PERSPECTIVE_HEIGHT );
 			if ( y<0 ) {
 				if ( z<=ad ) ClipStatus |=SMCLIP_BOTTOM;
 			}
@@ -2020,7 +2036,7 @@ smRENDVERTEX *smRENDER3D::AddRendVertex ( int x, int y, int z, short *pLight, in
 		}
 
 		// 45도 클립핑 , 상하
-		ad = ( abs( y ) * SMMULT_PERSPECTIVE_HEIGHT ) >>FLOATNS;
+		ad = smMulH( abs( y ), SMMULT_PERSPECTIVE_HEIGHT );
 		if ( y<0 ) {
 			if ( z<ad ) ClipStatus |=SMCLIP_BOTTOM;
 		}
@@ -2115,6 +2131,15 @@ int smRENDER3D::AddRendFaceClip( smRENDFACE *rendface , DWORD dwClipMode )
 	smTEXLINK	*texLink;
 	smRENDFACE	*rFace[2];
 
+	// No room for the 2 vertices, 2 faces and up to 16 texture links a clip adds (dense maps with
+	// a long draw distance): don't write past the buffers. A face across a screen edge is drawn
+	// unclipped (the GPU cuts it at the viewport); one across the near/far plane is left out.
+	if ( s_RendFaceCap && ( nRendFace+2>=s_RendFaceCap || nRendVertex+2>=s_RendVertexCap ||
+		nTempTexLink+16>TEMPTEXLINK_MAX ) ) {
+		if ( dwClipMode==SMCLIP_NEARZ || dwClipMode==SMCLIP_FARZ )
+			rendface->ClipStatus |= SMCLIP_DISPLAYOUT;
+		return NULL;
+	}
 
 	//원래 페이스는 출력하지 않는다
 	rendface->ClipStatus |= SMCLIP_DISPLAYOUT;
@@ -2914,8 +2939,8 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipLeft( smRENDFACE *rendface , int a,
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
 	z = SM_CLIPW( -x );
 
 	// 교점의 색상값 
@@ -2977,8 +3002,8 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipRight( smRENDFACE *rendface , int a
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
 	z = SM_CLIPW( x ) ;
 
 	// 교점의 색상값 
@@ -3028,9 +3053,9 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipBottom( smRENDFACE *rendface , int 
 	t2 = rendface->lpRendVertex[b];
 
 	y1 = t1->ty   ;
-	z1 = -( ( y1 * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS );
+	z1 = -smMulH( y1, SMMULT_PERSPECTIVE_HEIGHT );
 	y2 = t2->ty   ;
-	z2 = -( ( y2 * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS );
+	z2 = -smMulH( y2, SMMULT_PERSPECTIVE_HEIGHT );
 
 	s1 = abs( t1->tz - z1 );
 	s2 = abs( t2->tz - z2 );
@@ -3041,9 +3066,9 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipBottom( smRENDFACE *rendface , int 
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	z = ((-y) * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS;
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
+	z = smMulH( -y, SMMULT_PERSPECTIVE_HEIGHT );
 
 	// 교점의 색상값 
 	for( cnt=0;cnt<4;cnt++ ) {
@@ -3053,7 +3078,7 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipBottom( smRENDFACE *rendface , int 
 /*
 	x = t1->tx + (int)( ( (double)( t2->tx - t1->tx ) * fMult )  );
 	y = t1->ty + (int)( ( (double)( t2->ty - t1->ty ) * fMult )  );
-	z = ((-y) * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS;
+	z = smMulH( -y, SMMULT_PERSPECTIVE_HEIGHT );
 */
 
 
@@ -3093,9 +3118,9 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipTop( smRENDFACE *rendface , int a, 
 	t2 = rendface->lpRendVertex[b];
 
 	y1 = t1->ty   ;
-	z1 = ( ( y1 * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS );
+	z1 = smMulH( y1, SMMULT_PERSPECTIVE_HEIGHT );
 	y2 = t2->ty   ;
-	z2 = ( ( y2 * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS );
+	z2 = smMulH( y2, SMMULT_PERSPECTIVE_HEIGHT );
 
 	s1 = abs( t1->tz - z1 );
 	s2 = abs( t2->tz - z2 );
@@ -3106,16 +3131,16 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipTop( smRENDFACE *rendface , int a, 
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
 	z = y<<SMSHIFT_PERSPECTIVE_WIDTH;
-	z = ( y * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS;
+	z = smMulH( y, SMMULT_PERSPECTIVE_HEIGHT );
 
 /*
 	x = t1->tx + (int)( ( (double)( t2->tx - t1->tx ) * fMult ) );
 	y = t1->ty + (int)( ( (double)( t2->ty - t1->ty ) * fMult ) );
 	z = y<<SMSHIFT_PERSPECTIVE_WIDTH;
-	z = ( y * SMMULT_PERSPECTIVE_HEIGHT ) >> FLOATNS;
+	z = smMulH( y, SMMULT_PERSPECTIVE_HEIGHT );
 */
 
 	// 교점의 색상값 
@@ -3166,8 +3191,8 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipNearZ( smRENDFACE *rendface , int a
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
 	z = SMFLOAT_DIST_NEARZ;
 
 	// 교점의 색상값 
@@ -3215,8 +3240,8 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipFarZ( smRENDFACE *rendface , int a,
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
 	z = SMFLOAT_DIST_FARZ;
 
 	// 교점의 색상값 
@@ -3266,8 +3291,8 @@ smRENDVERTEX * smRENDER3D::AddRendVertex_ClipTexture( smRENDFACE *rendface , int
 	Mult  = (int)( fMult * smCLIP_DETAIL );
 
 	// 교점의 좌표 
-	x = t1->tx + ( ( ( t2->tx - t1->tx ) * Mult ) >> smCLIP_DETAIL_SHIFT );
-	y = t1->ty + ( ( ( t2->ty - t1->ty ) * Mult ) >> smCLIP_DETAIL_SHIFT );
+	x = t1->tx + (int)( (double)( t2->tx - t1->tx ) * fMult );
+	y = t1->ty + (int)( (double)( t2->ty - t1->ty ) * fMult );
 	z = SMFLOAT_DIST_TEXCLIP;
 
 	// 교점의 색상값 

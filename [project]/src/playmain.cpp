@@ -955,6 +955,10 @@ int DisplayStage(int x , int y, int z, int angX, int angY, int angZ )
 
 	DrawLightCnt = 0;
 	DrawLightSmallCnt = 0;
+
+	// the floor the visible-cell table measures the camera's height from (smStage3d.cpp)
+	extern int smStageFloorRefY;
+	smStageFloorRefY = lpCurPlayer ? ( lpCurPlayer->pY>>FLOATNS ) : CLIP_OUT;
 /*
 	smRender.SetCameraPosi( x, y, z, angX, angY, angZ );
 	if ( smGameStage[0] ) 
