@@ -2184,8 +2184,14 @@ int smCheckWaitMessage()
 					smWSock[cnt].RecvPopCount ++;
 
 #ifdef _DEBUG_SOCKET
+					// The game pokes quiet sockets with WaitReadMessage+=24 (netplay.cpp,
+					// "Scoop Recv Route") and each poke lands here once per timer tick. The
+					// data-server socket is quiet by design, so this printed several lines a
+					// second in admin mode. Only show it with the F9 debug display, like the
+					// "Scoop Recv Route(Data)" line that causes it.
 					char TempBuff[128];
-					if ( smConfig.DebugMode ) {
+					extern int DisplayDebug;
+					if ( smConfig.DebugMode && DisplayDebug ) {
 						wsprintf(TempBuff, "%s Recv TimeOut Message", smWSock[cnt].szIPAddr);
 						AddChatBuff(TempBuff);
 					}
