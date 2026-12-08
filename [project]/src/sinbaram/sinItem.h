@@ -617,7 +617,7 @@ struct sITEM{
 	int x,y;			        //아이템이 그려질 좌표 
 	int SetX,SetY;				//아이템이 세팅될 곳의 넣어준다 
 
-	LPDIRECTDRAWSURFACE4	lpItem; //그림을 로드에 필요한 포인터 
+	PTR32P(LPDIRECTDRAWSURFACE4)	lpItem; //그림을 로드에 필요한 포인터 
 	int		ItemPosition;       //아이템이 인벤토리상에 존재할때 포지션을 준다 (오른손 , 왼손 ,양손 ,값옷 ..)
 
 	int     PotionCount;		//물약일때만 카운트한다 
@@ -625,7 +625,7 @@ struct sITEM{
 	int     SellPrice;			//아이템이 팔릴 가격
 
 	int     OldX,OldY;          //아이템이 예전에 세팅됬던 좌표  
-	LPDIRECTDRAWSURFACE4	lpTempItem; //그림을 로드에 필요한 포인터 
+	PTR32P(LPDIRECTDRAWSURFACE4)	lpTempItem; //그림을 로드에 필요한 포인터 
 	//int		LimitTimeFlag;		    //유통기한 
 
 	sITEMINFO sItemInfo;

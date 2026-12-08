@@ -11,6 +11,10 @@
 #include "WinIntThread.h"
 #include "WavIntHttp.h"
 
+#ifdef _WIN64
+// ZipLib.lib exists only as 32-bit. The 64-bit server never downloads talk sounds (x64.md).
+extern "C" int UnZipDataToDirectory( char *Directory, BYTE *lpSrcBuff ) { return 0; }
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////////////
 //

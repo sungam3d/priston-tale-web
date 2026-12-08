@@ -316,12 +316,23 @@ struct smSTAGE_FACE {
 	DWORD	sum;				// 최근 연산 번호
 	int		CalcSum;			// 기타 연산 번호
 
-	WORD	Vertex[4];			// a,b,c,Matrial
+	// a,b,c,Matrial. DWORD since stage file Ver 0.80 (the Laxe Lore maps have far more than
+	// 65535 vertices); Ver 0.72 files store WORDs and are widened on load (smSTAGE3D::LoadFile).
+	DWORD	Vertex[4];
 
-	smTEXLINK	*lpTexLink;		// 텍스쳐 연결 좌표 
+	smTEXLINK	*lpTexLink;		// 텍스쳐 연결 좌표
 
-	short	VectNormal[4];			// Cross벡터( Normal )  ( nx , ny , nz , [0,1,0]벡터 Y ); 
+	short	VectNormal[4];			// Cross벡터( Normal )  ( nx , ny , nz , [0,1,0]벡터 Y );
 	//int		NormalY;			// ( 0,1,0 ) 벡터의 DotProduct 값
+};
+
+// A face as stage files up to Ver 0.72 store it (28 bytes).
+struct smSTAGE_FACE_V72 {
+	DWORD	sum;
+	int		CalcSum;
+	WORD	Vertex[4];
+	DWORD	lpTexLink;			// old address (rebased on load)
+	short	VectNormal[4];
 };
 
 

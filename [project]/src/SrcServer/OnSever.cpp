@@ -530,7 +530,7 @@ static HWND hMsgTextWnd;
 static HDC	hdc;
 static int Quit = 0;
 static char *szAppName = "\310\243\266\261 \277\302\266\363\300\316 \260\324\300\323\274\255\271\366";
-static LONG APIENTRY WndProc(HWND,UINT,WPARAM,LPARAM);
+static LRESULT APIENTRY WndProc(HWND,UINT,WPARAM,LPARAM);
 static int WinWidth = 320;
 static int WinHeight = 240;
 
@@ -11534,8 +11534,8 @@ void RemoveAll()
 					if ( lstrcmpi( rsPlayInfo[cnt].szName , ((TRANS_RECORD_DATA *)rsPlayInfo[cnt].lpRecordDataBuff)->smCharInfo.szName )!=0 ) {
 
 						smTransCommand.WParam = 10002;
-						smTransCommand.LParam = (DWORD)rsPlayInfo[cnt].szName;
-						smTransCommand.SParam = (DWORD)((TRANS_RECORD_DATA *)rsPlayInfo[cnt].lpRecordDataBuff)->smCharInfo.szName;
+						smTransCommand.LParam = PT_STR32( rsPlayInfo[cnt].szName );
+						smTransCommand.SParam = PT_STR32( ((TRANS_RECORD_DATA *)rsPlayInfo[cnt].lpRecordDataBuff)->smCharInfo.szName );
 						RecordHackLogFile( &rsPlayInfo[cnt] , &smTransCommand );
 
 					}
@@ -12786,7 +12786,7 @@ int	rsTradeInvenItem( rsPLAYINFO *lpPlayInfo , rsPLAYINFO *lpPlayInfo2 , TRANS_T
 								//로그에 기록
 								smTransCommand.WParam = 8000;
 								smTransCommand.WxParam = 31;
-								smTransCommand.LxParam = (int)"*TRADE CHECKING ERROR*";
+								smTransCommand.LxParam = PT_STR32( "*TRADE CHECKING ERROR*" );
 								smTransCommand.LParam = lpTransTradeItemKey->dwItemCode[cnt];
 								smTransCommand.SParam = lpTransTradeItemKey->dwItemKey[cnt];
 								smTransCommand.EParam = lpTransTradeItemKey->dwItemSum[cnt];
@@ -12831,7 +12831,7 @@ int	rsTradeInvenItem( rsPLAYINFO *lpPlayInfo , rsPLAYINFO *lpPlayInfo2 , TRANS_T
 							//로그에 기록
 							smTransCommand.WParam = 8000;
 							smTransCommand.WxParam = 30;
-							smTransCommand.LxParam = (int)"*TRADE ITEM*";
+							smTransCommand.LxParam = PT_STR32( "*TRADE ITEM*" );
 							smTransCommand.LParam = lpTransTradeItemKey->dwItemCode[cnt];
 							smTransCommand.SParam = lpTransTradeItemKey->dwItemKey[cnt];
 							smTransCommand.EParam = lpTransTradeItemKey->dwItemSum[cnt];
@@ -13618,7 +13618,7 @@ int rsRecvAgingItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serv
 					//로그에 기록
 					smTransCommandEx.WParam = 8000;
 					smTransCommandEx.WxParam = 70;
-					smTransCommandEx.LxParam = (int)"*AGING SHELTON*";
+					smTransCommandEx.LxParam = PT_STR32( "*AGING SHELTON*" );
 					smTransCommandEx.LParam = pCraftItem_Server->SheltomCode[cnt];
 					smTransCommandEx.SParam = pCraftItem_Server->Head[cnt];
 					smTransCommandEx.EParam = pCraftItem_Server->CheckSum[cnt];
@@ -13740,7 +13740,7 @@ int rsRecvAgingItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serv
 			//로그에 기록 ( 잘못된 에이징 스톤 )
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 70;
-			smTransCommandEx.LxParam = (int)"Aging Stone";
+			smTransCommandEx.LxParam = PT_STR32( "Aging Stone" );
 			smTransCommandEx.LParam = pCraftItem_Server->A_StoneItemCode;
 			smTransCommandEx.SParam = pCraftItem_Server->A_StoneHead;
 			smTransCommandEx.EParam = pCraftItem_Server->A_StoneCheckSum;
@@ -13768,7 +13768,7 @@ int rsRecvAgingItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serv
 		//로그에 기록
 		smTransCommandEx.WParam = 8000;
 		smTransCommandEx.WxParam = 70;
-		smTransCommandEx.LxParam = (int)sItemInfo.ItemName;
+		smTransCommandEx.LxParam = PT_STR32( sItemInfo.ItemName );
 		smTransCommandEx.LParam = sItemInfo.CODE;
 		smTransCommandEx.SParam = sItemInfo.ItemHeader.Head;
 		smTransCommandEx.EParam = sItemInfo.ItemHeader.dwChkSum;
@@ -13910,7 +13910,7 @@ int rsRecvCraftItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serv
 					//로그에 기록
 					smTransCommandEx.WParam = 8000;
 					smTransCommandEx.WxParam = 50;
-					smTransCommandEx.LxParam = (int)"*MIXTRUE SHELTON*";
+					smTransCommandEx.LxParam = PT_STR32( "*MIXTRUE SHELTON*" );
 					smTransCommandEx.LParam = pCraftItem_Server->SheltomCode[cnt];
 					smTransCommandEx.SParam = pCraftItem_Server->Head[cnt];
 					smTransCommandEx.EParam = pCraftItem_Server->CheckSum[cnt];
@@ -14004,7 +14004,7 @@ int rsRecvCraftItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serv
 			//로그에 기록 ( 잘못된 리스펙 스톤 )
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 70;
-			smTransCommandEx.LxParam = (int)"Aging Stone";
+			smTransCommandEx.LxParam = PT_STR32( "Aging Stone" );
 			smTransCommandEx.LParam = pCraftItem_Server->A_StoneItemCode;
 			smTransCommandEx.SParam = pCraftItem_Server->A_StoneHead;
 			smTransCommandEx.EParam = pCraftItem_Server->A_StoneCheckSum;
@@ -14074,7 +14074,7 @@ int rsRecvCraftItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serv
 			//로그에 기록
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 50;
-			smTransCommandEx.LxParam = (int)sItemInfo.ItemName;
+			smTransCommandEx.LxParam = PT_STR32( sItemInfo.ItemName );
 			smTransCommandEx.LParam = sItemInfo.CODE;
 			smTransCommandEx.SParam = sItemInfo.ItemHeader.Head;
 			smTransCommandEx.EParam = sItemInfo.ItemHeader.dwChkSum;
@@ -14152,7 +14152,7 @@ int rsRecvSmeltingItem( rsPLAYINFO *lpPlayInfo, sSMELTINGITEM_SERVER *pSmeltingI
 					//로그에 기록
 					smTransCommandEx.WParam = 8000;
 					smTransCommandEx.WxParam = 50;
-					smTransCommandEx.LxParam = (int)"*SMELTING ORE*";
+					smTransCommandEx.LxParam = PT_STR32( "*SMELTING ORE*" );
 					smTransCommandEx.LParam = pSmeltingItem_Server->SmeltingCode[cnt];
 					smTransCommandEx.SParam = pSmeltingItem_Server->Head[cnt];
 					smTransCommandEx.EParam = pSmeltingItem_Server->CheckSum[cnt];
@@ -14163,7 +14163,7 @@ int rsRecvSmeltingItem( rsPLAYINFO *lpPlayInfo, sSMELTINGITEM_SERVER *pSmeltingI
 					//로그에 기록
 					smTransCommandEx.WParam = 8000;
 					smTransCommandEx.WxParam = 50;
-					smTransCommandEx.LxParam = (int)"*SMELTING CRYSTAL*";
+					smTransCommandEx.LxParam = PT_STR32( "*SMELTING CRYSTAL*" );
 					smTransCommandEx.LParam = pSmeltingItem_Server->SmeltingCode[cnt];
 					smTransCommandEx.SParam = pSmeltingItem_Server->Head[cnt];
 					smTransCommandEx.EParam = pSmeltingItem_Server->CheckSum[cnt];
@@ -14215,7 +14215,7 @@ int rsRecvSmeltingItem( rsPLAYINFO *lpPlayInfo, sSMELTINGITEM_SERVER *pSmeltingI
 			//로그에 기록
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 50;
-			smTransCommandEx.LxParam = (int)"*SMELTING SHELTON*";
+			smTransCommandEx.LxParam = PT_STR32( "*SMELTING SHELTON*" );
 			smTransCommandEx.LParam = pSmeltingItem_Server->SmeltingCode[4];
 			smTransCommandEx.SParam = pSmeltingItem_Server->Head[4];
 			smTransCommandEx.EParam = pSmeltingItem_Server->CheckSum[4];
@@ -14635,7 +14635,7 @@ int rsRecvManufactureItem( rsPLAYINFO *lpPlayInfo, SManufactureItem_Server *pMan
 			//로그에 기록
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 50;
-			smTransCommandEx.LxParam = (int)"*Manufacture Recipe*";
+			smTransCommandEx.LxParam = PT_STR32( "*Manufacture Recipe*" );
 			smTransCommandEx.LParam = pManufactureItem_Server->RuneCode[0];
 			smTransCommandEx.SParam = pManufactureItem_Server->Head[0];
 			smTransCommandEx.EParam = pManufactureItem_Server->CheckSum[0];
@@ -14659,7 +14659,7 @@ int rsRecvManufactureItem( rsPLAYINFO *lpPlayInfo, SManufactureItem_Server *pMan
 				//로그에 기록
 				smTransCommandEx.WParam = 8000;
 				smTransCommandEx.WxParam = 50;
-				smTransCommandEx.LxParam = (int)"*Manufacture Rune*";
+				smTransCommandEx.LxParam = PT_STR32( "*Manufacture Rune*" );
 				smTransCommandEx.LParam = pManufactureItem_Server->RuneCode[cnt];
 				smTransCommandEx.SParam = pManufactureItem_Server->Head[cnt];
 				smTransCommandEx.EParam = pManufactureItem_Server->CheckSum[cnt];
@@ -14792,7 +14792,7 @@ int rsRecvMixtureResetItem( rsPLAYINFO *lpPlayInfo, sMIXTURE_RESET_ITEM_SERVER *
 			//로그에 기록
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 50;
-			smTransCommandEx.LxParam = (int)"*Mixture Reset Item*";
+			smTransCommandEx.LxParam = PT_STR32( "*Mixture Reset Item*" );
 			smTransCommandEx.LParam = pMixtureResetItem_Server->DesMixtureResetItem.sItemInfo.CODE;
 			smTransCommandEx.SParam = pMixtureResetItem_Server->DesMixtureResetItem.sItemInfo.ItemHeader.Head;
 			smTransCommandEx.EParam = pMixtureResetItem_Server->DesMixtureResetItem.sItemInfo.ItemHeader.dwChkSum;
@@ -14817,7 +14817,7 @@ int rsRecvMixtureResetItem( rsPLAYINFO *lpPlayInfo, sMIXTURE_RESET_ITEM_SERVER *
 			//로그에 기록
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 50;
-			smTransCommandEx.LxParam = (int)"*Mixture Reset Stone*";
+			smTransCommandEx.LxParam = PT_STR32( "*Mixture Reset Stone*" );
 			smTransCommandEx.LParam = pMixtureResetItem_Server->dwMixtureResetStoneItemCode;
 			smTransCommandEx.SParam = pMixtureResetItem_Server->dwMixtureResetStoneHead;
 			smTransCommandEx.EParam = pMixtureResetItem_Server->dwMixtureResetStoneCheckSum;
@@ -14975,7 +14975,7 @@ int rsRecvWingItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serve
 					//로그에 기록
 					smTransCommandEx.WParam = 8000;
 					smTransCommandEx.WxParam = 50;
-					smTransCommandEx.LxParam = (int)"*WING CRISTAL*";
+					smTransCommandEx.LxParam = PT_STR32( "*WING CRISTAL*" );
 					smTransCommandEx.LParam = pCraftItem_Server->SheltomCode[cnt];
 					smTransCommandEx.SParam = pCraftItem_Server->Head[cnt];
 					smTransCommandEx.EParam = pCraftItem_Server->CheckSum[cnt];
@@ -15055,7 +15055,7 @@ int rsRecvWingItem( rsPLAYINFO *lpPlayInfo , sCRAFTITEM_SERVER *pCraftItem_Serve
 			//로그에 기록
 			smTransCommandEx.WParam = 8000;
 			smTransCommandEx.WxParam = 50;
-			smTransCommandEx.LxParam = (int)"*FORCE MONEY ERROR*";
+			smTransCommandEx.LxParam = PT_STR32( "*FORCE MONEY ERROR*" );
 			smTransCommandEx.LParam = (sinGG1|sin01);
 			smTransCommandEx.SParam = Money;
 			smTransCommandEx.EParam = lpPlayInfo->ServerMoney;
@@ -16510,7 +16510,7 @@ int rsRecvSellShopItem( rsPLAYINFO *lpPlayInfo , TRANS_ITEMINFO *lpTransItemInfo
 		//로그에 기록
 		smTransCommandEx.WParam = 8000;
 		smTransCommandEx.WxParam = 10;
-		smTransCommandEx.LxParam = (int)lpTransItemInfo->Item.ItemName;
+		smTransCommandEx.LxParam = PT_STR32( lpTransItemInfo->Item.ItemName );
 		smTransCommandEx.LParam = lpTransItemInfo->Item.CODE;
 		smTransCommandEx.SParam = lpTransItemInfo->Item.ItemHeader.Head;
 		smTransCommandEx.EParam = lpTransItemInfo->Item.ItemHeader.dwChkSum;
@@ -21909,7 +21909,7 @@ pRetry:
 				//클라이언트 첵크섬 오류
 				smTransCommand.WParam = 1103;
 				smTransCommand.SParam = lpTransChatMessage->dwObjectSerial;
-				smTransCommand.LParam = (int)lpTransChatMessage->szMessage;
+				smTransCommand.LParam = PT_STR32( lpTransChatMessage->szMessage );
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
 				if ( rsServerConfig.ClientCheckOut ) {
@@ -22311,8 +22311,8 @@ pRetry:
 				//잘못된 모델 캐릭터
 				//DisconnectUser( lpPlayInfo->lpsmSock );
 				smTransCommand.WParam = 8880;
-				smTransCommand.LParam = (DWORD)lpPlayInfo->smCharInfo.szModelName;
-				smTransCommand.SParam = (DWORD)lpPlayInfo->smCharInfo.szModelName2;
+				smTransCommand.LParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName );
+				smTransCommand.SParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName2 );
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 				break;
 			}
@@ -22320,8 +22320,8 @@ pRetry:
 				//잘못된 모델 캐릭터
 				//DisconnectUser( lpPlayInfo->lpsmSock );
 				smTransCommand.WParam = 8880;
-				smTransCommand.LParam = (DWORD)lpPlayInfo->smCharInfo.szModelName;
-				smTransCommand.SParam = (DWORD)lpPlayInfo->smCharInfo.szModelName2;
+				smTransCommand.LParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName );
+				smTransCommand.SParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName2 );
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 				break;
 			}
@@ -22351,8 +22351,8 @@ pRetry:
 				//잘못된 모델 캐릭터
 				//DisconnectUser( lpPlayInfo->lpsmSock );
 				smTransCommand.WParam = 8880;
-				smTransCommand.LParam = (DWORD)lpPlayInfo->smCharInfo.szModelName;
-				smTransCommand.SParam = (DWORD)lpPlayInfo->smCharInfo.szModelName2;
+				smTransCommand.LParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName );
+				smTransCommand.SParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName2 );
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
 				break;
@@ -22361,8 +22361,8 @@ pRetry:
 				//잘못된 모델 캐릭터
 				//DisconnectUser( lpPlayInfo->lpsmSock );
 				smTransCommand.WParam = 8880;
-				smTransCommand.LParam = (DWORD)lpPlayInfo->smCharInfo.szModelName;
-				smTransCommand.SParam = (DWORD)lpPlayInfo->smCharInfo.szModelName2;
+				smTransCommand.LParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName );
+				smTransCommand.SParam = PT_STR32( lpPlayInfo->smCharInfo.szModelName2 );
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
 				break;
@@ -22742,9 +22742,9 @@ pRetry:
 		if ( val==-15 ) {
 			//저장될 데이타 이름과 서버의 이름이 맞지않음
 			smTransCommand.WParam = 8030;
-			smTransCommand.LParam = (int)lpPlayInfo->szName; 
-			smTransCommand.SParam = (int)lpPlayInfo->lpRecordBase->TransRecordData.smCharInfo.szName;
-			smTransCommand.EParam = (int)lpPlayInfo->smCharInfo.szName;
+			smTransCommand.LParam = PT_STR32( lpPlayInfo->szName ); 
+			smTransCommand.SParam = PT_STR32( lpPlayInfo->lpRecordBase->TransRecordData.smCharInfo.szName );
+			smTransCommand.EParam = PT_STR32( lpPlayInfo->smCharInfo.szName );
 			RecordHackLogFile( lpPlayInfo , &smTransCommand );
 			lpPlayInfo->dwTime_Disconnect = 1;
 			lpPlayInfo->dwHopeDisconnectTime = dwPlayServTime+3000;
@@ -22931,8 +22931,8 @@ pRetry:
 					if ( rsRecordMemoryBuffToFile( lpPlayInfo , lpPlayInfo->lpRecordBase->TransRecordData.smCharInfo.szName , lpPlayInfo->lpRecordDataBuff )==TRUE ) {
 						if ( lstrcmpi( lpPlayInfo->szName , ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName )!=0 ) {
 							smTransCommand.WParam = 10003;
-							smTransCommand.LParam = (DWORD)lpPlayInfo->szName;
-							smTransCommand.SParam = (DWORD)((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName;
+							smTransCommand.LParam = PT_STR32( lpPlayInfo->szName );
+							smTransCommand.SParam = PT_STR32( ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName );
 							RecordHackLogFile( lpPlayInfo , &smTransCommand );
 						}
 						lpPlayInfo->dwRecordDataTime = dwTime;
@@ -22953,8 +22953,8 @@ pRetry:
 			if ( lpPlayInfo->lpRecordDataBuff && ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->size>0 ) {
 				if ( lstrcmpi( lpPlayInfo->szName , ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName )!=0 ) {
 					smTransCommand.WParam = 10005;
-					smTransCommand.LParam = (DWORD)lpPlayInfo->szName;
-					smTransCommand.SParam = (DWORD)((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName;
+					smTransCommand.LParam = PT_STR32( lpPlayInfo->szName );
+					smTransCommand.SParam = PT_STR32( ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName );
 					RecordHackLogFile( lpPlayInfo , &smTransCommand );
 				}
 			}
@@ -23072,8 +23072,8 @@ pRetry:
 		//캐릭터를 여러번 로딩을 시도하는 경우 로그로 남긴다 ( 한게임 돈복사 조사중 )
 		if ( lpPlayInfo->CharLoadingCount>0 && lpPlayInfo->AdminMode<3 ) {
 			smTransCommand.WParam = 8890;
-			smTransCommand.LParam = (DWORD)lpPlayInfo->szName;
-			smTransCommand.SParam = (DWORD)lpTransCharCommand->szName;
+			smTransCommand.LParam = PT_STR32( lpPlayInfo->szName );
+			smTransCommand.SParam = PT_STR32( lpTransCharCommand->szName );
 			smTransCommand.EParam = lpPlayInfo->AdminMode;
 			RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
@@ -23136,7 +23136,7 @@ pRetry:
 
 			//저장 첵크섬 오류
 			smTransCommand.WParam = 2800;
-			smTransCommand.LParam = (int)lpTransCharCommand->szName;
+			smTransCommand.LParam = PT_STR32( lpTransCharCommand->szName );
 			smTransCommand.SParam = lpPlayInfo->CharLoadingCount;
 			smTransCommand.EParam = lpPlayInfo->dwObjectSerial;
 			RecordHackLogFile( lpPlayInfo , &smTransCommand );
@@ -23214,8 +23214,8 @@ pRetry:
 				if ( !rsServerConfig.Event_Child && lpPlayInfo->AdminMode==0 ) {
 					if ( lpPlayInfo->szName[0] ) {
 						smTransCommand.WParam = 10010;
-						smTransCommand.LParam = (DWORD)lpPlayInfo->szName;
-						smTransCommand.SParam = (DWORD)lpTransCharCommand->szName;
+						smTransCommand.LParam = PT_STR32( lpPlayInfo->szName );
+						smTransCommand.SParam = PT_STR32( lpTransCharCommand->szName );
 						RecordHackLogFile( lpPlayInfo , &smTransCommand );
 					}
 				}
@@ -23307,8 +23307,8 @@ pRetry:
 					if ( lstrcmpi(lpRecordBase->TransRecordData.GameSaveInfo.szMasterID , lpPlayInfo->szID )!=0 ) {
 						//마지막 저장시의 아이디랑 현재 아이디가 틀린 경우
 						smTransCommand.WParam = 10010;
-						smTransCommand.LParam = (DWORD)lpRecordBase->TransRecordData.GameSaveInfo.szMasterID;
-						smTransCommand.SParam = (DWORD)lpRecordBase->TransRecordData.GameSaveInfo.szMasterID;
+						smTransCommand.LParam = PT_STR32( lpRecordBase->TransRecordData.GameSaveInfo.szMasterID );
+						smTransCommand.SParam = PT_STR32( lpRecordBase->TransRecordData.GameSaveInfo.szMasterID );
 						RecordHackLogFile( lpPlayInfo , &smTransCommand );
 					}
 				}
@@ -23366,8 +23366,8 @@ pRetry:
 					//모델 오류
 					smTransCommand.WParam = 7020;
 					smTransCommand.LParam = lpRecordBase->TransRecordData.smCharInfo.JOB_CODE;
-					smTransCommand.SParam = (DWORD)lpRecordBase->TransRecordData.smCharInfo.szModelName;
-					smTransCommand.EParam = (DWORD)lpRecordBase->TransRecordData.smCharInfo.szModelName2;
+					smTransCommand.SParam = PT_STR32( lpRecordBase->TransRecordData.smCharInfo.szModelName );
+					smTransCommand.EParam = PT_STR32( lpRecordBase->TransRecordData.smCharInfo.szModelName2 );
 					RecordHackLogFile( lpPlayInfo , &smTransCommand );
 					delete lpRecordBase;
 					DisconnectUser( lpsmSock );
@@ -23394,8 +23394,8 @@ pRetry:
 		if ( lpPlayInfo->lpRecordDataBuff && ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->size>0 ) {
 			if ( lstrcmpi( lpPlayInfo->szName , ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName )!=0 ) {
 				smTransCommand.WParam = 10006;
-				smTransCommand.LParam = (DWORD)lpPlayInfo->szName;
-				smTransCommand.SParam = (DWORD)((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName;
+				smTransCommand.LParam = PT_STR32( lpPlayInfo->szName );
+				smTransCommand.SParam = PT_STR32( ((TRANS_RECORD_DATA *)lpPlayInfo->lpRecordDataBuff)->smCharInfo.szName );
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 			}
 		}
@@ -24007,7 +24007,7 @@ pRetry:
 				//로그에 기록
 				smTransCommandEx.WParam = 8000;
 				smTransCommandEx.WxParam = 20;
-				smTransCommandEx.LxParam = (int)"*THROW ITEM*";
+				smTransCommandEx.LxParam = PT_STR32( "*THROW ITEM*" );
 				smTransCommandEx.LParam = lpTransCommandEx->WParam;
 				smTransCommandEx.SParam = lpTransCommandEx->LParam;
 				smTransCommandEx.EParam = lpTransCommandEx->SParam;
@@ -25237,7 +25237,7 @@ pRetry:
 		//클라이언트 윈도우에서 크랙소프트웨어 발견 로그파일에 기록
 		lpBuff = &SockInfo->Buff[8];
 		smTransCommand.WParam = 1100;
-		smTransCommand.LParam = (DWORD)lpBuff;
+		smTransCommand.LParam = PT_STR32( lpBuff );
 		smTransCommand.SParam = 0;
 		RecordHackLogFile( lpPlayInfo , &smTransCommand );
 		lpPlayInfo->dwTime_Disconnect = dwTime;
@@ -25254,7 +25254,7 @@ pRetry:
 		//클라이언트 윈도우에서 포커스 강제 변경 로그파일에 기록
 		lpBuff = &SockInfo->Buff[8];
 		smTransCommand.WParam = 1101;
-		smTransCommand.LParam = (DWORD)lpBuff;
+		smTransCommand.LParam = PT_STR32( lpBuff );
 		smTransCommand.SParam = 0;
 		RecordHackLogFile( lpPlayInfo , &smTransCommand );
 		//DisconnectUser( lpsmSock );
@@ -25273,7 +25273,7 @@ pRetry:
 			lpTransChatMessage->szMessage[cnt] ^= (cnt*0x15);
 
 		smTransCommand.WParam = 8720;
-		smTransCommand.LParam = (DWORD)lpTransChatMessage->szMessage;
+		smTransCommand.LParam = PT_STR32( lpTransChatMessage->szMessage );
 		smTransCommand.SParam = lpTransChatMessage->dwObjectSerial;
 		RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
@@ -25599,7 +25599,7 @@ pRetry:
 				//IP침범 오류
 
 				smTransCommand.WParam = 5200;
-				smTransCommand.LParam = (DWORD)lpTransCharCommand->szName;
+				smTransCommand.LParam = PT_STR32( lpTransCharCommand->szName );
 				smTransCommand.SParam = lpTransCharCommand->WParam;
 				RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
@@ -27023,8 +27023,8 @@ int Serv_DisconnectPlayer( smWINSOCK *lpsmSock )
 		else {
 			smTRANS_COMMAND smTransCommand;
 			smTransCommand.WParam = 10000;
-			smTransCommand.LParam = (DWORD)tpInfo->smCharInfo.szName;
-			smTransCommand.SParam = (DWORD)((TRANS_RECORD_DATA *)tpInfo->lpRecordDataBuff)->smCharInfo.szName;
+			smTransCommand.LParam = PT_STR32( tpInfo->smCharInfo.szName );
+			smTransCommand.SParam = PT_STR32( ((TRANS_RECORD_DATA *)tpInfo->lpRecordDataBuff)->smCharInfo.szName );
 			RecordHackLogFile( tpInfo , &smTransCommand );
 		}
 	}
@@ -27169,8 +27169,8 @@ int DisconnectUser( smWINSOCK *lpsmSock )
 			else {
 				smTRANS_COMMAND smTransCommand;
 				smTransCommand.WParam = 10001;
-				smTransCommand.LParam = (DWORD)tpInfo->smCharInfo.szName;
-				smTransCommand.SParam = (DWORD)((TRANS_RECORD_DATA *)tpInfo->lpRecordDataBuff)->smCharInfo.szName;
+				smTransCommand.LParam = PT_STR32( tpInfo->smCharInfo.szName );
+				smTransCommand.SParam = PT_STR32( ((TRANS_RECORD_DATA *)tpInfo->lpRecordDataBuff)->smCharInfo.szName );
 				RecordHackLogFile( tpInfo , &smTransCommand );
 			}
 		}
@@ -27308,7 +27308,7 @@ int RecordShutdownLog( int LogCode , int LParam , int SParam )
 
 DWORD dwTimeCounter = 0;
 
-static LONG APIENTRY WndProc(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
+static LRESULT APIENTRY WndProc(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
 {
 	int cnt;
 	DWORD dwOldTime;
@@ -28860,16 +28860,16 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 /*
 		wsprintf( szBuff,msg1000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 */
 	if ( lpPlayInfo && lpPlayInfo->lpsmSock ) {
 		lpPlayInfo->szID[31]=0;lpPlayInfo->szName[31]=0;
 		wsprintf( szBuff , "%d:%d:%d IP-( %s ) ID-( %s ) Name-( %s ) / ( %d ) - ( %d , %d )\r\n", 
 			st.wHour, st.wMinute , st.wSecond ,lpPlayInfo->lpsmSock->szIPAddr, lpPlayInfo->szID , lpPlayInfo->szName ,			
-			lpTransCommand->WParam , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpTransCommand->WParam , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 	else {
-		wsprintf( szBuff , "%d:%d:%d ( %d ) - ( %d , %d )\r\n", st.wHour, st.wMinute , st.wSecond , lpTransCommand->WParam , lpTransCommand->LParam , lpTransCommand->SParam );
+		wsprintf( szBuff , "%d:%d:%d ( %d ) - ( %d , %d )\r\n", st.wHour, st.wMinute , st.wSecond , lpTransCommand->WParam , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 /*
@@ -28890,7 +28890,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//아이템 복사 경고
 		wsprintf( szBuff,msg1000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		//나쁜자들 명단에 등록
 		if ( !lpPlayInfo->BlockTime )	
@@ -28902,22 +28902,22 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//창고 아이템 복사 경고
 		wsprintf( szBuff,msg1010, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==1011 ) {
 		//창고 돈 경고
 		wsprintf( szBuff,msg1011, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==1100 ) {
 		//크랙 프로그램 발견 경고
 		wsprintf( szBuff,msg1100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , (char *)lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , (char *)HLP(lpTransCommand->LParam) );
 
-		if ( strstr( (char *)lpTransCommand->LParam , "FPE" )!=0 ) {
+		if ( strstr( (char *)HLP(lpTransCommand->LParam) , "FPE" )!=0 ) {
 			lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );			//영구 블럭
 			//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*24 );	//24시간 블럭
 		}
@@ -28931,9 +28931,9 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//크랙 프로그램 발견 경고
 		wsprintf( szBuff, msg1101, 
 			st.wHour, st.wMinute , st.wSecond ,  lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , (char *)lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , (char *)HLP(lpTransCommand->LParam) );
 
-		if ( strstr( (char *)lpTransCommand->LParam , "FPE" )!=0 ) {
+		if ( strstr( (char *)HLP(lpTransCommand->LParam) , "FPE" )!=0 ) {
 			lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*24 );	//영구 블럭
 		}
 		else {
@@ -28946,7 +28946,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트 체크섬 오류
 		wsprintf( szBuff,msg1102, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		if ( !lpPlayInfo->BlockTime )
 			lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*19 );		//19분 등록
@@ -28957,14 +28957,14 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트 체크섬 오류
 		wsprintf( szBuff,msg1103, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==1110 ) {
 		//클라이언트 소스보호 코드 오류
 		wsprintf( szBuff,msg1110, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 /*
 #ifdef	_LANGUAGE_CHINESE
 		//나쁜자들 명단에 등록
@@ -28982,7 +28982,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//PlaySub모듈 소스보호 코드 오류
 		wsprintf( szBuff,msg1120, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 
 		//나쁜자들 명단에 등록
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*24 );		//24시간 등록
@@ -28996,7 +28996,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트 펑션 검사 오류
 		wsprintf( szBuff,msg1130, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );			//영구 블럭
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*24*15 );	//보름 등록
@@ -29007,7 +29007,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트 펑션 검사 횟수 오류
 		wsprintf( szBuff,msg1132, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		if ( !lpPlayInfo->BlockTime )
 			lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*24 );		//24 시간 등록
@@ -29018,7 +29018,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//돈초과 물약복사 시도 
 		wsprintf( szBuff,msg1150, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 
 
@@ -29026,7 +29026,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//스피드핵 경고
 		wsprintf( szBuff,msg1200, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		lpPlayInfo->CrackWarning = lpTransCommand->WParam;
 
@@ -29045,7 +29045,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//스피드핵 경고 - 게임서버로 부터수신
 		wsprintf( szBuff,msg1250, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		lpPlayInfo->CrackWarning = lpTransCommand->WParam;
 		//나쁜자들 명단에 등록
@@ -29063,7 +29063,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//스피드핵 경고 ( 시간오류 서버측 연결 강제 종료 )
 		wsprintf( szBuff,msg1400, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		//시간 오류 ( 오차가 20초 이상 생긴 경우 유저 종료 )
 		//DisconnectUser( lpPlayInfo->lpsmSock );
@@ -29073,14 +29073,14 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//공격 비율 오류 
 		wsprintf( szBuff,msg1500, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==1510 ) {
 		//물약 첵크 오류 
 		wsprintf( szBuff,msg1510, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		//물약 오류 캐릭 종료
 		DisconnectUser( lpPlayInfo->lpsmSock );
@@ -29090,7 +29090,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//물약 갯수 오류 
 		wsprintf( szBuff,msg1530, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		if ( rsServerConfig.Dis_PotionError ) {
 			//나쁜자들 명단에 등록
@@ -29109,7 +29109,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 정보 코드 오류 
 		wsprintf( szBuff,msg1600, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		//나쁜자들 명단에 등록
 		if ( !lpPlayInfo->BlockTime )
@@ -29121,21 +29121,21 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//( 경험치 획득 조작 방지 )
 		wsprintf( szBuff,msg1800, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 /*
 	if ( lpTransCommand->WParam==1810 ) {
 		//( 경험치 획득 조작 방지 )
 		wsprintf( szBuff,msg1810, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 */
 	if ( lpTransCommand->WParam==1820 ) {
 		//( 일반 공격력 조작 오류 )
 		wsprintf( szBuff,msg1820, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 
@@ -29146,7 +29146,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//( 일반 공격력 조작 오류 )
 		wsprintf( szBuff,msg1821, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 
@@ -29157,7 +29157,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//( 5초 동안 과도한 공격 )
 		wsprintf( szBuff,msg1823, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		rsSendCloseClient( lpPlayInfo );
 	}
@@ -29166,20 +29166,20 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//( 스킬 공격력 조작 오류 )
 		wsprintf( szBuff,msg1830, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==1833 ) {
 		//( 5초 동안 과도한 공격 )
 		wsprintf( szBuff,msg1833, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==1840 ) {
 		//( 제한구역 침범 )
 		wsprintf( szBuff,msg1840, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam  );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam)  );
 
 		if ( lpTransCommand->LParam==9100 ) {
 			//SoD 경기장 침범
@@ -29191,7 +29191,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//( 무게 오류 )
 		wsprintf( szBuff,msg1900, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 
@@ -29199,20 +29199,20 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//( 로딩 아이템 오류 )
 		wsprintf( szBuff,msg1950, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==1960 ) {
 		//( 로딩 아이템 오류 )
 		wsprintf( szBuff,msg1960, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==2000 ) {
 		//크랙 벌칙 종료 
 		wsprintf( szBuff,msg2000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	
@@ -29220,7 +29220,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//레벨이 2단계 이상 급상승
 		wsprintf( szBuff,msg2100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 	}
@@ -29230,84 +29230,84 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//과도한 경험치 획득 ( 10만 이상 )
 		wsprintf( szBuff,msg2110, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==2120 ) {
 		//빠른 경험치 획득 ( 렙20 이상 자기레벨 경험치의 10% 이상 )
 		wsprintf( szBuff,msg2120, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam));
 	}
 
 	if ( lpTransCommand->WParam==2300 ) {
 		//저장시 레벨문제 발생
 		wsprintf( szBuff,msg2300, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==2400 ) {
 		//저장시 아이템측 문제 발생
 		wsprintf( szBuff,msg2400, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==2700 ) {
 		//클라이언트 연속 저장 실패
 		wsprintf( szBuff,msg2700, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==2800 ) {
 		//잘못된 계정에 캐릭 연결
 		wsprintf( szBuff,msg2800, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==4000 ) {
 		//트레이드 인증 오류 
 		wsprintf( szBuff,msg4000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==4100 ) {
 		//돈 이동 오류 
 		wsprintf( szBuff,msg4100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 
 	if ( lpTransCommand->WParam==5000 ) {
 		//( 동일 IP 과다 연결 )
 		wsprintf( szBuff,msg5000, 
-			st.wHour, st.wMinute , st.wSecond , lpTransCommand->LParam , lpTransCommand->SParam );
+			st.wHour, st.wMinute , st.wSecond , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==5100 ) {
 		//( 과다 패킷 수신 )
 		wsprintf( szBuff,msg5100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->smCharInfo.szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==5200 ) {
 		//게임서버IP오류
 		wsprintf( szBuff,msg5200, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==6000 ) {
 		//초기 캐릭정보 이상 ( 경험치 , 돈 ) 확인
 		wsprintf( szBuff,msg6000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 
 		//나쁜자들 명단에 등록
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*1 );		//1시간 등록
@@ -29318,14 +29318,14 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//레벨이 과도하게 높은경우
 		wsprintf( szBuff,msg6100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 	}
 
 	if ( lpTransCommand->WParam==6200 ) {
 		//레벨이 과 경험치의 비가 맞지 않음
 		wsprintf( szBuff,msg6200, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam));
 
 		//나쁜자들 명단에 등록
 		if ( lpPlayInfo->BlockTime<1000*60*10 )
@@ -29336,7 +29336,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//보낸 경험치 대 받은경험치 오류g
 		wsprintf( szBuff,msg6500, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam));
 /*
 		//나쁜자들 명단에 등록
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );		//영구 블럭
@@ -29348,7 +29348,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//보낸 돈 대 받은돈 오류
 		wsprintf( szBuff,msg6510, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam);
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam));
 /*
 		//나쁜자들 명단에 등록
 		if ( !lpPlayInfo->BlockTime )
@@ -29362,7 +29362,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//예측 경험치와 실제 경험치의 차이가 많음
 		wsprintf( szBuff,msg6600, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//나쁜자들 명단에 등록
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*30 );		//30분 등록
@@ -29372,7 +29372,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//예측 금액과 실제 금액의 차이가 많음
 		wsprintf( szBuff,msg6610, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//나쁜자들 명단에 등록
 		//if ( !lpPlayInfo->BlockTime )
@@ -29382,7 +29382,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//예측 금액과 실제 금액의 차이가 많음
 		wsprintf( szBuff,msg6611, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//나쁜자들 명단에 등록
 		if ( !lpPlayInfo->BlockTime )
@@ -29392,7 +29392,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//예측 금액과 실제 금액의 차이가 많음
 		wsprintf( szBuff,msg6612, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//나쁜자들 명단에 등록
 		if ( !lpPlayInfo->BlockTime )
@@ -29402,7 +29402,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//서버경험치에 비해 클라이언트에서 올린 경험치가 30%를 넘을때 ( 몬스터 톡톡 쳐서 얻은 경험치 )
 		wsprintf( szBuff,msg6620, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//나쁜자들 명단에 등록
 		if ( !lpPlayInfo->BlockTime )
@@ -29413,7 +29413,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//게임서버경험치로 클라이언트 경험치 보정
 		wsprintf( szBuff,msg6630, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 		//나쁜자들 명단에 등록
 		//if ( !lpPlayInfo->BlockTime )
@@ -29425,7 +29425,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//아이템 서버 첵크섬 오류
 		wsprintf( szBuff,msg6800, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 		if ( rsServerConfig.ItemCodeOut>0 ) {
 			if ( (lpTransCommand->LParam&sinITEM_MASK1)<(sinPM1&sinITEM_MASK1) ) {
@@ -29438,7 +29438,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//아이템 임시 첵크섬 오류
 		wsprintf( szBuff,msg6810, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 		if ( rsServerConfig.ItemCodeOut>1 ) {
 			lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60*24 );	//4시간 등록
@@ -29449,7 +29449,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 스텟 오류
 		wsprintf( szBuff,msg6900, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 
@@ -29458,7 +29458,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 스킬 포인트 오류
 		wsprintf( szBuff,msg6910, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , (lpTransCommand->SParam&0xFFFF) , (lpTransCommand->SParam>>16), lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , (lpTransCommand->SParam&0xFFFF) , (lpTransCommand->SParam>>16), HLP(lpTransCommand->EParam) );
 
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*20 );	//24시간 등록
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
@@ -29468,7 +29468,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 아이템 무게 오류
 		wsprintf( szBuff,msg6920, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*20 );	//24시간 등록
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
@@ -29479,7 +29479,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트의 프로세스가 일정시간동안 정지했음을 감지 ( 프로세스 디버거 경고 )
 		wsprintf( szBuff,msg7000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*10 );	//10 분동안 블럭
 	}
@@ -29488,7 +29488,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트 인벤토리 아이템 오류
 		wsprintf( szBuff,msg7010, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*10 );	//10 분동안 블럭
 
@@ -29502,21 +29502,21 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 모델 오류
 		wsprintf( szBuff,msg7020, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==7030 ) {
 		//직업 코드 오류
 		wsprintf( szBuff,msg7030, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==7100 ) {
 		//클라이언트 공격/방어 수치 오류
 		wsprintf( szBuff,msg7100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 	if ( lpTransCommand->WParam==7110 ) {
 		//클라이언트 에너지바 오류 ( 20개 까지 기록 )
@@ -29533,7 +29533,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 
 		wsprintf( szBuff,msg7110, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 		// 장별 클라이언트 에너지바 에러 1시간 블럭처리
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 1000*60*60 );	// 1시간 동안 블럭
@@ -29542,7 +29542,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//경험치 통신 오류
 		wsprintf( szBuff,msg7120, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 		lpPlayInfo->dwHopeDisconnectTime = 30000;
@@ -29552,7 +29552,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//땅에서 복사아이템 발견
 		wsprintf( szBuff,msg7130, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==7140 ) {
@@ -29569,41 +29569,41 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//인벤토리에 복사아이템 발견
 		wsprintf( szBuff,msg7150, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 	if ( lpTransCommand->WParam==7160 ) {
 		//인벤토리에 돈 복사 발견
 		wsprintf( szBuff,msg7160, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8000 ) {
 		//클라이언트 소유 아이템 오류
 		wsprintf( szBuff,msg8000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , lpTransCommand->LxParam , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , HLP(lpTransCommand->LxParam) , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8010 ) {
 		//클라이언트 소유 돈 오류
 		wsprintf( szBuff,msg8010, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8020 ) {
 		//서버간 아이템 이동 코드 오류
 		wsprintf( szBuff,msg8020, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8030 ) {
 		//저장데이타 캐릭이름이 서버의 이름과 틀림
 		wsprintf( szBuff,msg8030, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8040 ) {
@@ -29637,7 +29637,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//아이템 착용위치 틀림
 		wsprintf( szBuff,msg8040, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 
 	}
@@ -29646,7 +29646,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//인벤 아이템 버퍼 초과
 		wsprintf( szBuff,msg8050, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 //		rsSendCloseClient( lpPlayInfo );
 //		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 60*60*1000 );	//1시간 블럭 (오토마우스 사용자)
@@ -29667,28 +29667,28 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//사용한 아이템 오류
 		wsprintf( szBuff,msg8060, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8070 ) {
 		//로딩시 복사된듯한 아이템 발견
 		wsprintf( szBuff,msg8070, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , lpTransCommand->LxParam , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , HLP(lpTransCommand->LxParam) , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8080 ) {
 		//메모리버퍼 저장오류
 		wsprintf( szBuff,msg8080, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8100 ) {
 		//오토마우스 경고
 		wsprintf( szBuff,msg8100, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 
 		if ( lpTransCommand->LParam>=200 && lpPlayInfo->WarningCount>4 ) {
 			//배드 플레이어 게임서버에 설정
@@ -29706,35 +29706,35 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//매크로 오토 마우스 경고
 		wsprintf( szBuff,msg8102, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8110 ) {
 		//공격력 비율오류 ( 방어 )
 		wsprintf( szBuff,msg8110, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8120 ) {
 		//공격력 비율오류 ( 공격 )
 		wsprintf( szBuff,msg8120, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8130 ) {
 		//nSprite 연결종료
 		wsprintf( szBuff,msg8130, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8140 ) {
 		//nSprite 연결 유효시간 초과 종료
 		wsprintf( szBuff,msg8140, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 
@@ -29742,34 +29742,34 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//복사아이템 에이징 실패 ( 쉘텀 )
 		wsprintf( szBuff,msg8200, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 	if ( lpTransCommand->WParam==8210 ) {
 		//복사아이템 에이징 실패 ( 일반 아이템 )
 		wsprintf( szBuff,msg8210, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam , lpTransCommand->SxParam , lpTransCommand->ExParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) , HLP(lpTransCommand->SxParam) , HLP(lpTransCommand->ExParam) );
 	}
 
 	if ( lpTransCommand->WParam==8300 ) {
 		//서버와 재연결 성공
 		wsprintf( szBuff,msg8300, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==8400 ) {
 		//서버인벤토리 확인 [연결종료]
 		wsprintf( szBuff,msg8400, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8500 ) {
 		//데미지 패킷 오류
 		wsprintf( szBuff,msg8500, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8510 ) {
@@ -29777,29 +29777,29 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		wsprintf( szBuff,msg8510, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
 			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , 
-			lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam,
-			lpTransCommand->LxParam , lpTransCommand->SxParam , lpTransCommand->ExParam );
+			HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam),
+			HLP(lpTransCommand->LxParam) , HLP(lpTransCommand->SxParam) , HLP(lpTransCommand->ExParam) );
 	}
 
 	if ( lpTransCommand->WParam==8520 ) {
 		//모션 속도 오류
 		wsprintf( szBuff,msg8520, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==8530 ) {
 		//모션 속도 오류
 		wsprintf( szBuff,msg8530, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==8540 ) {
 		//스킬 조작 오류
 		wsprintf( szBuff,msg8540, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 /*
 #ifdef _LANGUAGE_CHINESE
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//블럭
@@ -29815,7 +29815,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//스킬 조작 오류2
 		wsprintf( szBuff,msg8550, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 /*
 #ifdef _LANGUAGE_CHINESE
 		lpPlayInfo->dwHopeDisconnectTime = dwPlayServTime+6000;
@@ -29828,7 +29828,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 32비트 경험치 오류
 		wsprintf( szBuff,msg8560, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 /*
 #ifdef _LANGUAGE_CHINESE
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//블럭
@@ -29840,7 +29840,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//과다한 업데이트로 연결 종료
 		wsprintf( szBuff,msg8570, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 
 		rsSendCloseClient( lpPlayInfo );		//종료 시키기
 	}
@@ -29849,7 +29849,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//클라이언트 데미지 패킷 오류
 		wsprintf( szBuff,msg8580, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		rsSendCloseClient( lpPlayInfo );		//종료 시키기
 	}
@@ -29869,56 +29869,56 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 
 		wsprintf( szBuff,msg8600, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8700 ) {
 		//GameGuard 연결종료
 		wsprintf( szBuff,msg8700, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8710 ) {
 		//GameGuard 연결 유효시간 초과 종료
 		wsprintf( szBuff,msg8710, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8720 ) {
 		//수상한 모듈 발견
 		wsprintf( szBuff,msg8720, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8730 ) {
 		//캐릭터 속성 오류
 		wsprintf( szBuff,msg8730, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8800 ) {
 		//서버물약 갯수 오류
 		wsprintf( szBuff,msg8800, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8810 ) {
 		//서버물약 갯수 이동 오류
 		wsprintf( szBuff,msg8810, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 	if ( lpTransCommand->WParam==8820 ) {
 		//퀘스트 코드 조작 경고
 		wsprintf( szBuff,msg8820, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 	}
 
@@ -29926,7 +29926,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//상점에서 위조 아이템 발견
 		wsprintf( szBuff,msg8830, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 	}
 
@@ -29934,7 +29934,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//서버 돈 수치오류
 		wsprintf( szBuff,msg8840, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , lpTransCommand->LxParam , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , HLP(lpTransCommand->LxParam) , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 
@@ -29942,21 +29942,21 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//스킬 사용레벨 오류
 		wsprintf( szBuff,msg8850, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	if ( lpTransCommand->WParam==8860 ) {
 		//필드 지형 확인 오류
 		wsprintf( szBuff,msg8860, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam , lpTransCommand->LxParam );
+			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WxParam , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) , HLP(lpTransCommand->LxParam) );
 	}
 
 	if ( lpTransCommand->WParam==8870 ) {
 		//클랜 코드 비교 오류
 		wsprintf( szBuff,msg8870, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 	}
 
 
@@ -29964,7 +29964,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//모델 파일 오류 (스킨핵 방지)
 		wsprintf( szBuff,msg8880, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		rsSendCloseClient( lpPlayInfo );
 	}
@@ -29973,7 +29973,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//캐릭터 재로딩 시도경고 (한게임돈복사 조사중)
 		wsprintf( szBuff,msg8890, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam, lpTransCommand->EParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam), HLP(lpTransCommand->EParam) );
 
 		lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 	}
@@ -29982,7 +29982,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//NPC기능 필드오류 (치트사용유무로그)
 		wsprintf( szBuff,msg8900, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 	
 #ifdef _CHECK_MESH
@@ -29990,7 +29990,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//아이템메쉬 첵크오류
 		wsprintf( szBuff,msg8910, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 #endif
 	
@@ -30000,7 +30000,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 	{
 		wsprintf( szBuff,msg8930, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 #endif
 
@@ -30010,7 +30010,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 
 		wsprintf( szBuff, "%d:%d:%d - ID:( %s ) / Name:( %s ) / IP ( %s ) Item Mixing Error ( %d )( %d )\r\n", 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 
 		//lpPlayInfo->BlockTime = rsAddBackListID( lpPlayInfo->szID , 0x7FFFFFFF );	//영구블럭
 	}
@@ -30021,57 +30021,57 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//저장 데이타 불일치
 		wsprintf( szBuff,msg10000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==10001 ) {
 		//저장 데이타 불일치
 		wsprintf( szBuff,msg10001, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==10002 ) {
 		//저장 데이타 불일치
 		wsprintf( szBuff,msg10002, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==10003 ) {
 		//저장 데이타 불일치
 		wsprintf( szBuff,msg10003, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==10005 ) {
 		//저장 데이타 불일치
 		wsprintf( szBuff,msg10005, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==10006 ) {
 		//저장 데이타 불일치
 		wsprintf( szBuff,msg10006, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 	if ( lpTransCommand->WParam==10007 ) {
 		//데이타 버퍼 포인트 이상
 		wsprintf( szBuff,msg10007, 
 			st.wHour, st.wMinute , st.wSecond ,
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->SParam,lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->SParam),HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==10010 ) {
 		//캐릭터 마지막 저장계정과 로딩 계정이 틀림
 		wsprintf( szBuff,msg10010, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) );
 	}
 
 	if ( lpTransCommand->WParam==10020 ) {
 		//로그인시 계정 오류
 		wsprintf( szBuff,msg10020, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 
@@ -30087,7 +30087,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 		//이벤트에서 고득점
 		wsprintf( szBuff,msg21000, 
 			st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-			lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->LParam , lpTransCommand->SParam );
+			lpPlayInfo->lpsmSock->szIPAddr , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 	///////////////////////////////////////////////////////////////////////////////
@@ -30097,7 +30097,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 
 		char	szTemp[256];
 		wsprintf( szTemp , "logfile [ %d %d %d %d ]\r\n" ,
-			lpTransCommand->WParam ,  lpTransCommand->LParam , lpTransCommand->SParam , lpTransCommand->EParam );
+			lpTransCommand->WParam ,  HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->EParam) );
 		Record_TempLogFile( szTemp );
 
 		//디버그용 ( 임시 )
@@ -30130,7 +30130,7 @@ int RecordHackLogFile( rsPLAYINFO *lpPlayInfo , void *lpBuff )
 			//해킹 경고
 			wsprintf( szBuff,msgHack100, 
 				st.wHour, st.wMinute , st.wSecond , lpPlayInfo->szID , lpPlayInfo->szName , 
-				lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WParam , lpTransCommand->SParam , lpTransCommand->LParam , lpTransCommand->EParam );
+				lpPlayInfo->lpsmSock->szIPAddr , lpTransCommand->WParam , HLP(lpTransCommand->SParam) , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->EParam) );
 /*
 			if ( lpPlayInfo->smCharInfo.Level>=20 && lpPlayInfo->smCharInfo.Level<40 ) {
 				if ( lpTransCommand->SParam>=50 || lpTransCommand->LParam>=90 || lpTransCommand->EParam>=800) 
@@ -30177,22 +30177,22 @@ LogSkip:
 	if ( lpTransCommand->WParam==50000 ) {
 		//시간 만료 ( TimeOverflow - 약 50일 주기 )
 		wsprintf( szBuff, "%d:%d:%d >**** Timer Overflow **** - ( %d / %d )\r\n", 
-			st.wHour, st.wMinute , st.wSecond , lpTransCommand->LParam , lpTransCommand->SParam );
+			st.wHour, st.wMinute , st.wSecond , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 	if ( lpTransCommand->WParam==50010 ) {
 		//서버 셧다운 실행
 		wsprintf( szBuff, "%d:%d:%d >**** Shutdown Service **** - ( %d / %d )\r\n", 
-			st.wHour, st.wMinute , st.wSecond , lpTransCommand->LParam , lpTransCommand->SParam );
+			st.wHour, st.wMinute , st.wSecond , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 	if ( lpTransCommand->WParam==50020 ) {
 		//서버 서비스 시작
 		wsprintf( szBuff, "%d:%d:%d >**** Starting Service **** - ( %d / %d )\r\n", 
-			st.wHour, st.wMinute , st.wSecond , lpTransCommand->LParam , lpTransCommand->SParam );
+			st.wHour, st.wMinute , st.wSecond , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 	if ( lpTransCommand->WParam==50030 ) {
 		//서버 서비스 종료
 		wsprintf( szBuff, "%d:%d:%d >**** Closed Service **** - ( %d / %d )\r\n", 
-			st.wHour, st.wMinute , st.wSecond , lpTransCommand->LParam , lpTransCommand->SParam );
+			st.wHour, st.wMinute , st.wSecond , HLP(lpTransCommand->LParam) , HLP(lpTransCommand->SParam) );
 	}
 
 
@@ -37320,8 +37320,8 @@ int rsXignCode_recordLog(rsPLAYINFO *lpPlayInfo, int msg_num, int result_data, c
 
 		smTRANS_COMMAND		smTransCommand;
 		smTransCommand.WParam = msg_num;
-		smTransCommand.LParam = (DWORD)return_value[result_data-1];
-		smTransCommand.SParam = (DWORD)szReport;
+		smTransCommand.LParam = PT_STR32( return_value[result_data-1] );
+		smTransCommand.SParam = PT_STR32( szReport );
 		smTransCommand.EParam = result_data;
 		RecordHackLogFile( lpPlayInfo , &smTransCommand );
 
@@ -37445,4 +37445,7 @@ int rsXignCode_selected_code_SendPacket(rsPLAYINFO *lpPlayInfo)
 	return TRUE;
 }
 
-#endif 
+#endif
+
+// 64-bit server: the network/save structs must keep their 32-bit layout (x64.md)
+#include "layout32.h"

@@ -40,10 +40,19 @@ CRITICAL_SECTION	cSqlSection;
 
 #ifdef _W_SERVER
 
+#ifndef _WIN64
 #include "PristonSQLDll.h"
 
 //IME 관리 라이브러리 추가
 #pragma comment( lib, "srcserver\\PristonSQLDll.lib" )
+#else
+// 64-bit server: the old SQL log DLL exists only as 32-bit, and offline mode never calls it.
+#define PRISTONSQLDLL_API
+static int SQLLoginProcess( char * ) { return 0; }
+static int SQLAddCharProcess( char *, char * ) { return 0; }
+static int SQLDelCharProcess( char *, char * ) { return 0; }
+static int SQLLogoutProcess( char *, char *, char *, char *, unsigned long, int ) { return 0; }
+#endif
 
 struct sLOG_SQLDATA {
 	DWORD	dwRecCode;
@@ -1685,7 +1694,7 @@ int	bSql_StarPoint( rsPLAYINFO *lpPlayInfo , int StarPoint , int CashFlag )
 	lstrcpy( sEventData.szIP , lpPlayInfo->lpsmSock->szIPAddr );
 
 	sEventData.Param[0] = StarPoint;
-	sEventData.Param[1] = (DWORD)lpPlayInfo;
+	sEventData.Param[1] = PT_TO32( lpPlayInfo );
 	sEventData.Param[2] = lpPlayInfo->dwConnectCount;
 
 	sEventData.Param[3] = lpPlayInfo->smCharInfo.JOB_CODE;
@@ -1718,7 +1727,7 @@ int	bSql_PollRecord( rsPLAYINFO *lpPlayInfo , int PollKind , int PollCount , BYT
 
 	sEventData.Param[10] = PollCount;
 	sEventData.Param[11] = PollKind;
-	sEventData.Param[12] = (DWORD)lpPlayInfo;
+	sEventData.Param[12] = PT_TO32( lpPlayInfo );
 	sEventData.Param[13] = lpPlayInfo->dwConnectCount;
 
 	if ( PollCount && PollData ) {
@@ -1774,7 +1783,7 @@ int	bSql_ClanMoney( rsPLAYINFO *lpPlayInfo , int Cash , int CashFlag , int Kind 
 	lstrcpy( sEventData.szIP , lpPlayInfo->lpsmSock->szIPAddr );
 
 	sEventData.Param[0] = Cash;
-	sEventData.Param[1] = (DWORD)lpPlayInfo;
+	sEventData.Param[1] = PT_TO32( lpPlayInfo );
 	sEventData.Param[2] = lpPlayInfo->dwConnectCount;
 
 	sEventData.Param[3] = lpPlayInfo->smCharInfo.JOB_CODE;
@@ -1825,7 +1834,7 @@ int	bSql_GiveMoney( rsPLAYINFO *lpPlayInfo , int Money )
 	lstrcpy( sEventData.szIP , lpPlayInfo->lpsmSock->szIPAddr );
 
 	sEventData.Param[0] = Money;
-	sEventData.Param[1] = (DWORD)lpPlayInfo;
+	sEventData.Param[1] = PT_TO32( lpPlayInfo );
 	sEventData.Param[2] = lpPlayInfo->dwConnectCount;
 
 	//이벤트 로그 큐에 데이타 넣음
@@ -1911,7 +1920,7 @@ int	bClan_GetClanMarkCode( rsPLAYINFO *lpPlayInfo )
 	lstrcpy( sClanEvent.szIP , lpPlayInfo->lpsmSock->szIPAddr );
 
 	sClanEvent.Param[0] = 0;
-	sClanEvent.Param[1] = (DWORD)lpPlayInfo;
+	sClanEvent.Param[1] = PT_TO32( lpPlayInfo );
 	sClanEvent.Param[2] = lpPlayInfo->dwConnectCount;
 
 	lpPlayInfo->dwCheck_MasterClanTime = dwPlayServTime;
@@ -2216,7 +2225,7 @@ DWORD WINAPI LogEventDataThreadProc( void *pInfo )
 
 					EnterCriticalSection( &cSerSection );					//크리티칼 섹션 선언
 
-					lpPlayInfo = (rsPLAYINFO *)sLogEvent->Param[1];
+					lpPlayInfo = PT_FROM32( rsPLAYINFO * , sLogEvent->Param[1] );
 
 					//결과 받음 ( 별 누적 갯수 )
 					if ( lpPlayInfo && lpPlayInfo->lpsmSock && lpPlayInfo->dwConnectCount==sLogEvent->Param[2] ) {
@@ -2245,7 +2254,7 @@ DWORD WINAPI LogEventDataThreadProc( void *pInfo )
 
 					EnterCriticalSection( &cSerSection );					//크리티칼 섹션 선언
 
-					lpPlayInfo = (rsPLAYINFO *)sLogEvent->Param[1];
+					lpPlayInfo = PT_FROM32( rsPLAYINFO * , sLogEvent->Param[1] );
 
 					/*
 					//결과 받음 ( 별 누적 갯수 )
@@ -2305,7 +2314,7 @@ DWORD WINAPI LogEventDataThreadProc( void *pInfo )
 					Result = BillSql.ClanUserMarkNum( sClanEvent->szID , sClanEvent->szName );
 
 					EnterCriticalSection( &cSerSection );					//크리티칼 섹션 선언
-					lpPlayInfo = (rsPLAYINFO *)sClanEvent->Param[1];
+					lpPlayInfo = PT_FROM32( rsPLAYINFO * , sClanEvent->Param[1] );
 					//결과 받음 ( 클랜 마크 번호 )
 					if ( lpPlayInfo && lpPlayInfo->lpsmSock && lpPlayInfo->dwConnectCount==sClanEvent->Param[2] ) {
 						lpPlayInfo->CallBack_ClanMarkNum( Result );
@@ -2344,7 +2353,7 @@ DWORD WINAPI LogEventDataThreadProc( void *pInfo )
 
 					EnterCriticalSection( &cSerSection );					//크리티칼 섹션 선언
 
-					lpPlayInfo = (rsPLAYINFO *)sLogEvent->Param[1];
+					lpPlayInfo = PT_FROM32( rsPLAYINFO * , sLogEvent->Param[1] );
 
 					//결과 받음 ( 클랜머니 )
 					if ( lpPlayInfo && lpPlayInfo->lpsmSock && lpPlayInfo->dwConnectCount==sLogEvent->Param[2] ) {
@@ -2447,7 +2456,7 @@ DWORD WINAPI LogEventDataThreadProc( void *pInfo )
 						Result = BillSql.PollRecord( sLogEvent->szID , tServerTime , &PollData , 0 );
 
 					EnterCriticalSection( &cSerSection );					//크리티칼 섹션 선언
-					lpPlayInfo = (rsPLAYINFO *)sLogEvent->Param[12];
+					lpPlayInfo = PT_FROM32( rsPLAYINFO * , sLogEvent->Param[12] );
 					//결과 받음
 					if ( lpPlayInfo && lpPlayInfo->lpsmSock && lpPlayInfo->dwConnectCount==sLogEvent->Param[13] ) {
 						if ( !PollData.PollCount ) {

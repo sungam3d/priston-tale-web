@@ -1,5 +1,6 @@
 ﻿
 #include "smd3d.h"
+#include "smFile32.h"
 #include <io.h>
 
 
@@ -781,6 +782,9 @@ int smMATERIAL_GROUP::GetSaveSize()
 //데이타를 파일로 저장 
 int smMATERIAL_GROUP::SaveFile( HANDLE hFile )
 {
+#ifdef _WIN64
+	return 0;	// model files hold the 32-bit layout; the 64-bit server only reads them (x64.md)
+#endif
 	DWORD	dwAcess;
 	DWORD cnt ,tcnt;
 	int	len;
@@ -844,14 +848,23 @@ int smMATERIAL_GROUP::LoadFile( HANDLE hFile )
 	char	*szName , *szNameA;
 
 	//그룹의 내용을 읽어옴
+#ifdef _WIN64
+	// The file holds the 32-bit layouts (x64.md, smFile32.h)
+	size=READ_FILE32( hFile , &Head , 1 , smMATERIAL_GROUP );
+#else
 	size=ReadFile( hFile , &Head , sizeof( smMATERIAL_GROUP ) , &dwAcess , NULL );
+#endif
 
 	//메트리얼 메모리 잡음
 	smMaterial = new smMATERIAL[ MaterialCount ];
 
 	for(cnt=0;cnt<MaterialCount;cnt++) {
 		//메트리얼 데이타 읽어옴
+#ifdef _WIN64
+		size+=	READ_FILE32( hFile , &smMaterial[cnt] , 1 , smMATERIAL );
+#else
 		size+=	ReadFile( hFile , &smMaterial[cnt] , sizeof( smMATERIAL ) , &dwAcess , NULL );
+#endif
 
 		// The texture handle pointers come from the file (old addresses).
 		// Clear them so only the ones set up below are ever used; an unused

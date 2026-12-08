@@ -1,5 +1,6 @@
 ﻿
 #include "smd3d.h"
+#include "smFile32.h"
 
 
 #define		CLIP_OUT		-32767
@@ -2145,6 +2146,9 @@ int smOBJ3D::GetSaveSize()
 //파일로 저장
 int smOBJ3D::SaveFile( HANDLE hFile )
 {
+#ifdef _WIN64
+	return 0;	// model files hold the 32-bit layout; the 64-bit server only reads them (x64.md)
+#endif
 	DWORD	dwAcess;
 	char	szBuff[64];
 	int		cnt;
@@ -2187,7 +2191,19 @@ int smOBJ3D::LoadFile( HANDLE hFile , smPAT3D *PatPhysique )
 	smTEXLINK	*lpOldTexLink;
 	int		SubTexLink;
 	
+#ifdef _WIN64
+	{
+		// The file holds the 32-bit layout of the object (x64.md, smFile32.h)
+		unsigned char b[ FILE32_SIZE_smOBJ3D ];
+		dwAcess = 0;
+		ZeroMemory( b, sizeof(b) );
+		len=ReadFile( hFile , b , FILE32_SIZE_smOBJ3D , &dwAcess , NULL );
+		Conv32_smOBJ3D( &Head, b );
+		if ( dwAcess==FILE32_SIZE_smOBJ3D ) dwAcess = sizeof( smOBJ3D );
+	}
+#else
 	len=ReadFile( hFile , &Head			, sizeof( smOBJ3D )					, &dwAcess , NULL );
+#endif
 
 	// Reject objects whose counts are not sane (wrong file offset / unknown
 	// format) instead of crashing on a huge or negative allocation.
@@ -2207,10 +2223,18 @@ int smOBJ3D::LoadFile( HANDLE hFile , smPAT3D *PatPhysique )
 	len+= ReadFile( hFile , Vertex		, sizeof( smVERTEX ) * nVertex		, &dwAcess , NULL );
 
 	Face	= new smFACE[ nFace ];
+#ifdef _WIN64
+	len+= READ_FILE32( hFile , Face , nFace , smFACE );
+#else
 	len+= ReadFile( hFile , Face		, sizeof( smFACE ) * nFace			, &dwAcess , NULL );
+#endif
 
 	TexLink = new smTEXLINK[ nTexLink ];
+#ifdef _WIN64
+	len+= READ_FILE32( hFile , TexLink , nTexLink , smTEXLINK );
+#else
 	len+= ReadFile( hFile , TexLink		, sizeof( smTEXLINK ) * nTexLink	, &dwAcess , NULL );
+#endif
 
 	TmRot		= new smTM_ROT[ TmRotCnt ];
 	len+= ReadFile( hFile , TmRot		, sizeof( smTM_ROT ) * TmRotCnt		, &dwAcess , NULL );
@@ -2233,7 +2257,7 @@ int smOBJ3D::LoadFile( HANDLE hFile , smPAT3D *PatPhysique )
 
 	for( cnt=0;cnt<nTexLink;cnt++) {
 		if ( TexLink[cnt].NextTex ) {
-			SubTexLink = TexLink[cnt].NextTex-lpOldTexLink;
+			SubTexLink = FILE32_TEXLINK_INDEX( TexLink[cnt].NextTex, lpOldTexLink );
 			TexLink[cnt].NextTex = TexLink + SubTexLink;
 //			TexLink[cnt].NextTex += SubTexLink;
 		}
@@ -2241,7 +2265,7 @@ int smOBJ3D::LoadFile( HANDLE hFile , smPAT3D *PatPhysique )
 
 	for( cnt=0;cnt<nFace;cnt++) {
 		if ( Face[cnt].lpTexLink ) {
-			SubTexLink = Face[cnt].lpTexLink-lpOldTexLink;
+			SubTexLink = FILE32_TEXLINK_INDEX( Face[cnt].lpTexLink, lpOldTexLink );
 			Face[cnt].lpTexLink = TexLink + SubTexLink;
 //			Face[cnt].lpTexLink += SubTexLink;
 		}
@@ -2932,6 +2956,9 @@ static char *szSMDFileHeader = "SMD Model data Ver 0.62";
 //데이타를 파일로 저장
 int	smPAT3D::SaveFile( char *szFile )
 {
+#ifdef _WIN64
+	return FALSE;	// model files hold the 32-bit layout; the 64-bit server only reads them (x64.md)
+#endif
 
 	HANDLE	hFile;
 	DWORD	dwAcess;

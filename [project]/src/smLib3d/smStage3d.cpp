@@ -1,5 +1,6 @@
 ﻿
 #include "smd3d.h"
+#include "smFile32.h"
 #ifdef PT_GFX_GL
 #include <stdlib.h>
 #include "../ptgfx/ptgfx.h"			// real-time shadows: the map mesh casts (smStage_ShadowMesh)
@@ -2466,11 +2467,17 @@ int smStage_ShadowMesh( smSTAGE3D *st, int slot )
 #endif
 
 
-static char *szSMDFileHeader = "SMD Stage data Ver 0.72";
+// Ver 0.80 = Ver 0.72 with DWORD face vertex indices (smSTAGE_FACE, 36 bytes a face), for maps
+// with more than 65535 vertices. Both are read; SaveFile writes 0.80.
+static char *szSMDFileHeader = "SMD Stage data Ver 0.80";
+static char *szSMDFileHeader72 = "SMD Stage data Ver 0.72";
 
 //데이타를 파일로 저장
 int	smSTAGE3D::SaveFile( char *szFile )
 {
+#ifdef _WIN64
+	return FALSE;	// .smd files hold the 32-bit layout; the 64-bit server only reads them (x64.md)
+#endif
 
 	HANDLE	hFile;
 	DWORD	dwAcess;
@@ -2559,14 +2566,26 @@ int	smSTAGE3D::LoadFile( char *szFile )
 	size=ReadFile( hFile , &FileHeader , sizeof( smDFILE_HEADER ) , &dwAcess , NULL );
 
 	//헤더가 틀림 ( 버전이 틀리거나.. )
-	if ( lstrcmp( FileHeader.szHeader , szSMDFileHeader )!=0 ) {
+	int isV72 = ( lstrcmp( FileHeader.szHeader , szSMDFileHeader72 )==0 );
+	if ( !isV72 && lstrcmp( FileHeader.szHeader , szSMDFileHeader )!=0 ) {
 		//핸들 닫구 종료
 		CloseHandle( hFile );
 		return FALSE;
 	}
 
 	//클래스의 내용을 읽음
+#ifdef _WIN64
+	{
+		// The file holds the 32-bit layout of the class (x64.md, smFile32.h)
+		unsigned char *b = new unsigned char[ FILE32_SIZE_smSTAGE3D ];
+		ZeroMemory( b, FILE32_SIZE_smSTAGE3D );
+		ReadFile( hFile , b , FILE32_SIZE_smSTAGE3D , &dwAcess , NULL );
+		Conv32_smSTAGE3D( &Head, b );
+		delete [] b;
+	}
+#else
 	ReadFile( hFile , &Head			, sizeof( smSTAGE3D )				, &dwAcess , NULL );
+#endif
 	lpOldTexLink = TexLink;
 
 	//메트리얼 읽어옴
@@ -2578,13 +2597,50 @@ int	smSTAGE3D::LoadFile( char *szFile )
 
 	//새로운 메모리 블럭 할당
 	Vertex	= new smSTAGE_VERTEX[ nVertex ];
+#ifdef _WIN64
+	READ_FILE32( hFile , Vertex , nVertex , smSTAGE_VERTEX );
+#else
 	ReadFile( hFile , Vertex	, sizeof( smSTAGE_VERTEX ) * nVertex	, &dwAcess , NULL );
+#endif
 
 	Face	= new smSTAGE_FACE[ nFace ];
-	ReadFile( hFile , Face		, sizeof( smSTAGE_FACE ) * nFace		, &dwAcess , NULL );
+	if ( isV72 ) {
+		// Old 28-byte faces with WORD vertex indices: read them in chunks and widen.
+		smSTAGE_FACE_V72 *old = new smSTAGE_FACE_V72[ 4096 ];
+		for( cnt=0; cnt<nFace; cnt+=4096 ) {
+			int n = nFace-cnt;
+			if ( n>4096 ) n = 4096;
+			ReadFile( hFile , old , sizeof( smSTAGE_FACE_V72 ) * n , &dwAcess , NULL );
+			for( cnt2=0; cnt2<n; cnt2++ ) {
+				smSTAGE_FACE *f = &Face[cnt+cnt2];
+				f->sum = old[cnt2].sum;
+				f->CalcSum = old[cnt2].CalcSum;
+				f->Vertex[0] = old[cnt2].Vertex[0];
+				f->Vertex[1] = old[cnt2].Vertex[1];
+				f->Vertex[2] = old[cnt2].Vertex[2];
+				f->Vertex[3] = old[cnt2].Vertex[3];
+				f->lpTexLink = (smTEXLINK *)(size_t)old[cnt2].lpTexLink;
+				f->VectNormal[0] = old[cnt2].VectNormal[0];
+				f->VectNormal[1] = old[cnt2].VectNormal[1];
+				f->VectNormal[2] = old[cnt2].VectNormal[2];
+				f->VectNormal[3] = old[cnt2].VectNormal[3];
+			}
+		}
+		delete [] old;
+	}
+	else
+#ifdef _WIN64
+		READ_FILE32( hFile , Face , nFace , smSTAGE_FACE );
+#else
+		ReadFile( hFile , Face		, sizeof( smSTAGE_FACE ) * nFace		, &dwAcess , NULL );
+#endif
 
 	TexLink = new smTEXLINK[ nTexLink ];
+#ifdef _WIN64
+	READ_FILE32( hFile , TexLink , nTexLink , smTEXLINK );
+#else
 	ReadFile( hFile , TexLink	, sizeof( smTEXLINK ) * nTexLink		, &dwAcess , NULL );
+#endif
 
 	if ( nLight>0 ) {
 		smLight = new smLIGHT3D[nLight];
@@ -2597,13 +2653,13 @@ int	smSTAGE3D::LoadFile( char *szFile )
 
 	for( cnt=0;cnt<nTexLink;cnt++) {
 		if ( TexLink[cnt].NextTex ) {
-			SubTexLink = TexLink[cnt].NextTex-lpOldTexLink;
+			SubTexLink = FILE32_TEXLINK_INDEX( TexLink[cnt].NextTex, lpOldTexLink );
 			TexLink[cnt].NextTex = TexLink + SubTexLink;
 		}
 	}
 	for( cnt=0;cnt<nFace;cnt++) {
 		if ( Face[cnt].lpTexLink ) {
-			SubTexLink = Face[cnt].lpTexLink-lpOldTexLink;
+			SubTexLink = FILE32_TEXLINK_INDEX( Face[cnt].lpTexLink, lpOldTexLink );
 			Face[cnt].lpTexLink = TexLink + SubTexLink;
 		}
 	}

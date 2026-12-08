@@ -963,7 +963,7 @@ int	rsPLAYINFO::AddServerMoney( int Money , int WhereParam )	//서버 머니 추
 
 		smTransCommandEx.WParam = 8840;
 		smTransCommandEx.WxParam = WhereParam;
-		smTransCommandEx.LxParam = (int)szStrBuff;
+		smTransCommandEx.LxParam = PT_STR32( szStrBuff );
 		smTransCommandEx.LParam = money;
 		smTransCommandEx.SParam = Money;
 		smTransCommandEx.EParam = ServerMoney;
@@ -994,7 +994,7 @@ int	rsPLAYINFO::SubServerMoney( int Money , int WhereParam )	//서버 머니 감
 
 		smTransCommandEx.WParam = 8840;
 		smTransCommandEx.WxParam = WhereParam;
-		smTransCommandEx.LxParam = (int)szStrBuff;
+		smTransCommandEx.LxParam = PT_STR32( szStrBuff );
 		smTransCommandEx.LParam = money;
 		smTransCommandEx.SParam = Money;
 		smTransCommandEx.EParam = ServerMoney;
@@ -1024,7 +1024,7 @@ int	rsPLAYINFO::SetServerMoney( int Money , int WhereParam )	//서버 머니 설
 
 		smTransCommandEx.WParam = 8840;
 		smTransCommandEx.WxParam = WhereParam;
-		smTransCommandEx.LxParam = (int)szStrBuff;
+		smTransCommandEx.LxParam = PT_STR32( szStrBuff );
 		smTransCommandEx.LParam = 0;
 		smTransCommandEx.SParam = Money;
 		smTransCommandEx.EParam = ServerMoney;

@@ -29,6 +29,24 @@ and where their monsters come from. Add every change to a field or its spawns he
 
 ## Change log
 
+### 2026-12-08: ten Laxe Lore maps, whole (fields 84-93, LIVE 2026-12-08 07:19)
+
+Source: the Laxe Lore client (Gamebryo NIFs), converted by `web\port_laxe_maps.py` (readers `web\llnif.py`,
+`web\lltex.py`). Each map is one stage, not split into pieces.
+
+- **Engine:** stage files are now "SMD Stage data Ver 0.80", with 32-bit vertex numbers in faces
+  (`smSTAGE_FACE.Vertex` is DWORD). The old 65,535-vertex limit per stage is gone. Ver 0.72 files still load
+  (widened on load), and `SaveFile` writes 0.80. This is in both server.exe and game.wasm.
+- **Place:** x 196608, z from -163840 in steps of 32768 (one slot per map, in field order); no overlap with
+  other maps.
+- **Client stage** (`data\Field\LL\<name>\<name>.smd`): terrain, all placed props, decoration (grass/flowers)
+  thinned to fit about 700k faces, and a water plane where the map has one. The textures are LL's own, as tga.
+- **Server stage** (`dist\server\Field\LL\...`): terrain faces only, to keep server.exe's memory low.
+- Minimaps `Field\map\LL_<name>.tga`, titles `Field\Title\LL_<name>t.tga` (`web\make_ll_titles.ps1`).
+- Fields: `web\gen_ll_fields.py` writes the block in `field.cpp` from the converter's report.
+- Not done: monsters, NPCs, warp gates (use `/field 84`...), LL lightmaps, animated water.
+- Live 2026-12-08 07:19 at the user's "deploy to live": server.exe, game.wasm `8426f114f2dc`, both manifests. Backup: `dist\server\backup\ll-maps-2026-12-08` (old server.exe, game.js/wasm, version.txt, data_manifest.txt).
+
 ### 2026-12-02 (evening): server crash on the dense new maps
 
 server.exe crashed twice after the new fields went live. The watchdog restarted it at 20:15 and at 20:37.
@@ -203,6 +221,16 @@ Generated from the server files on 2026-12-02.
 | **81** | **Temple of Abyss** (new) | SeaA\Stemple | 122-127 | Injured Dey 122, Injured Koon 122, Insane Crios 123, Broken Arhdyra 124, Injured Sathla 125, Insane Faugn 126, Insane Witch Lord 127 | Midranda 130 (1 7 13 19) |
 | **82** | **Endless Tower 4** (new) | endless\endless_4 | 109-117 | floor 3's list (no source for this floor) | Devil Shy 120 (0 5 10 15 20) |
 | **83** | **Rival Ground** (new) | R_Ground\R_Ground | - | - (PvP arena) | - |
+| **84** | **Spirits Island** (Laxe Lore 10001) | LL\SpritsIsland | - | - | - |
+| **85** | **Spirits Island, 2nd version** (Laxe Lore 20001, autumn) | LL\SpritsIsland2 | - | - | - |
+| **86** | **Wind Forest** (Laxe Lore 10002) | LL\WindForest | - | - | - |
+| **87** | **Wind Forest, 2nd version** (Laxe Lore 20002) | LL\WindForest2 | - | - | - |
+| **88** | **Spirits Valley** (Laxe Lore 10003) | LL\SpritsValley | - | - | - |
+| **89** | **Wind Forest Village** (Laxe Lore 10006) | LL\WindVillage | - | - | - |
+| **90** | **Laxe Dungeon 1** (Laxe Lore 10004) | LL\LLDungeon1 | - | - | - |
+| **91** | **Laxe Dungeon 2** (Laxe Lore 10005) | LL\LLDungeon2 | - | - | - |
+| **92** | **Laxe Cave 1** (Laxe Lore 10009) | LL\LLCave1 | - | - | - |
+| **93** | **Laxe Cave 2** (Laxe Lore 10011) | LL\LLCave2 | - | - | - |
 
 "Spooky" (level 8, with 8 "Spooky Scary Skeletons", every hour) is an event boss someone added to fields
 68, 71, 74 and 76 before this change.

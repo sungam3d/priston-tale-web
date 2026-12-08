@@ -718,7 +718,7 @@ struct smCHAR_INFO {
 
 	int		Money;				//보유한 돈
 
-	smCHAR_MONSTER_INFO	*lpMonInfo;	//몬스터 구조체 포인터
+	PTR32(smCHAR_MONSTER_INFO)	lpMonInfo;	//몬스터 구조체 포인터 (x64: 4-byte handle, ptr32.h)
 
 	DWORD	Brood;				//종족
 
@@ -1957,7 +1957,7 @@ struct smTRANS_COMMAND_EX
 
 struct smTRANS_COMMAND_BUFF {
 	smTRANS_COMMAND		smTransCommand;
-	char	*Buff[256];
+	PTR32(char)	Buff[256];		// used as a 1024-byte buffer
 };
 
 struct smTRANS_COMMAND_SOD {
@@ -2120,7 +2120,7 @@ struct TRANS_ITEM {
 
 	int			x,y,z;
 	char		szName[64];
-	void		*lpStgArea;
+	PTR32(void)	lpStgArea;
 	//char szModelName[64];
 };
 
@@ -2207,7 +2207,7 @@ struct smTRANS_ACITON_ITEM
 	int state;
 
 	int			x,y,z;
-	void		*lpStgArea;
+	PTR32(void)	lpStgArea;
 };
 //상점 아이템 정보
 struct smTRANS_SELL_ITEM {
@@ -2233,7 +2233,7 @@ struct TRANS_TRADEITEMS {
 
 struct	_SOD_RESULT {
 	char		szName[32];
-	rsPLAYINFO	*lpPlayInfo;
+	PTR32(rsPLAYINFO)	lpPlayInfo;
 	int			JobCode;
 	int			Class;
 	int			Score;

@@ -2594,7 +2594,7 @@ int rsRECORD_DBASE::MakeRecordItemList( rsPLAYINFO *lpPlayInfo )
 							//로그에 기록
 							smTransCommand.WParam = 8070;
 							smTransCommand.WxParam = 1;
-							smTransCommand.LxParam = (int)"*INVENTORY";
+							smTransCommand.LxParam = PT_STR32( "*INVENTORY" );
 							smTransCommand.LParam = sRecordItem.sItemInfo.CODE;
 							smTransCommand.SParam = sRecordItem.sItemInfo.ItemHeader.Head;
 							smTransCommand.EParam = sRecordItem.sItemInfo.ItemHeader.dwChkSum;
@@ -3229,7 +3229,7 @@ int rsRecordMemoryBuff_CheckInvenItem( rsPLAYINFO *lpPlayInfo , int Mode )
 					//로그에 기록
 					smTransCommand.WParam = 8000;
 					smTransCommand.WxParam = 1;
-					smTransCommand.LxParam = (int)"*RECORD ITEM";
+					smTransCommand.LxParam = PT_STR32( "*RECORD ITEM" );
 					smTransCommand.LParam = sRecordItem.sItemInfo.CODE;
 					smTransCommand.SParam = sRecordItem.sItemInfo.ItemHeader.Head;
 					smTransCommand.EParam = sRecordItem.sItemInfo.ItemHeader.dwChkSum;
@@ -3262,7 +3262,7 @@ int rsRecordMemoryBuff_CheckInvenItem( rsPLAYINFO *lpPlayInfo , int Mode )
 				//로그에 기록
 				smTransCommand.WParam = 8000;
 				smTransCommand.WxParam = flag;
-				smTransCommand.LxParam = (int)"*RECORD COPIED ITEM";
+				smTransCommand.LxParam = PT_STR32( "*RECORD COPIED ITEM" );
 				smTransCommand.LParam = sRecordItem.sItemInfo.CODE;
 				smTransCommand.SParam = sRecordItem.sItemInfo.ItemHeader.Head;
 				smTransCommand.EParam = sRecordItem.sItemInfo.ItemHeader.dwChkSum;
@@ -3363,7 +3363,7 @@ skip_Warehouse:
 					//로그에 기록
 					smTransCommand.WParam = 8000;
 					smTransCommand.WxParam = 3;
-					smTransCommand.LxParam = (int)szItemName;
+					smTransCommand.LxParam = PT_STR32( szItemName );
 					smTransCommand.LParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.CODE;
 					smTransCommand.SParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.ItemHeader.Head;
 					smTransCommand.EParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.ItemHeader.dwChkSum;
@@ -3375,7 +3375,7 @@ skip_Warehouse:
 					//로그에 기록
 					smTransCommand.WParam = 8000;
 					smTransCommand.WxParam = flag;
-					smTransCommand.LxParam = (int)"*RECORD COPIED ITEM IN WAREHOUSE";
+					smTransCommand.LxParam = PT_STR32( "*RECORD COPIED ITEM IN WAREHOUSE" );
 					smTransCommand.LParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.CODE;
 					smTransCommand.SParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.ItemHeader.Head;
 					smTransCommand.EParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.ItemHeader.dwChkSum;
@@ -3991,7 +3991,7 @@ int rsLoadWareHouseData( rsPLAYINFO *lpPlayInfo )
 								//로그에 기록
 								smTransCommand.WParam = 8070;
 								smTransCommand.WxParam = 2;
-								smTransCommand.LxParam = (int)"*WAREHOUSE";
+								smTransCommand.LxParam = PT_STR32( "*WAREHOUSE" );
 								smTransCommand.LParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.CODE;
 								smTransCommand.SParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.ItemHeader.Head;
 								smTransCommand.EParam = WareHouseCheck.WareHouseItem[cnt].sItemInfo.ItemHeader.dwChkSum;
@@ -5411,8 +5411,8 @@ HWND hDialog;
 HWND hWndMon;
 extern HINSTANCE hinst;								// current instance
 //메신저 업그레이드 파일 받는창 프로시저
-LONG APIENTRY DialogProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam );
-LONG APIENTRY MonitorProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam );
+LRESULT APIENTRY DialogProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam );
+LRESULT APIENTRY MonitorProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam );
 
 #define RECORD_MONEY_LIMIT		100000
 
@@ -5657,7 +5657,7 @@ HWND CreateDialogWnd()
 }
 
 //메신저 업그레이드 파일 받는창 프로시저
-LONG APIENTRY DialogProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam )
+LRESULT APIENTRY DialogProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam )
 {
 
 	//char szTemp[128];
@@ -5691,7 +5691,7 @@ LONG APIENTRY DialogProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam )
 	return FALSE;
 }
 
-LONG APIENTRY MonitorProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam )
+LRESULT APIENTRY MonitorProc( HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam )
 {
 
 	//char szTemp[128];

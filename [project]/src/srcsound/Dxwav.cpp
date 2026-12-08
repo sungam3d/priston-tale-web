@@ -1356,7 +1356,7 @@ WAVEINFOCA  m_wiWave;
 void LSStopBackground(DWORD dwState);
 void LSResetWavePlayer(void);
 void LSFillDataBuffer(void);
-void CALLBACK LSTimeRunFuncForDSound(UINT uTimerID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD dw2);	
+void CALLBACK LSTimeRunFuncForDSound(UINT uTimerID, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2);	
 
 
 //=======================================================================
@@ -1476,7 +1476,7 @@ void LSFillDataBuffer(void)
 //       타이머 이벤트 핸들러
 //-----------------------------------------------------------------------
 //void fd2( char *fmt, ...);
-void CALLBACK LSTimeRunFuncForDSound(UINT uTimerID, UINT uMsg, DWORD dwUser, DWORD dw1, DWORD dw2)
+void CALLBACK LSTimeRunFuncForDSound(UINT uTimerID, UINT uMsg, DWORD_PTR dwUser, DWORD_PTR dw1, DWORD_PTR dw2)
 {
     LPBYTE  lpWrite1, lpWrite2, lpTemp;
     DWORD   dwLen1, dwLen2, dwPlay, dwWrite, dwPlayedLength, dwWriteLength;

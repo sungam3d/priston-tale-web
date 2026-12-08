@@ -295,13 +295,16 @@ struct	rsBLESS_CASTLE {
 
 	smTRANS_BLESSCASTLE	BlessCastleSetup;
 	rsUSER_LIST_TOP10	ClanTop10;
-	ATTACK_DAMAGE_LIST	*lpAttackDamageList;
+	PTR32(ATTACK_DAMAGE_LIST) lpAttackDamageList;	// PTR32: BlessCastle.dat is a raw dump of this struct (x64.md)
 	char	bCrystalSolderCount[4];
 	char	bCrystalTowerCount[4];
-	smCHAR	*lpChar_ValhallaTower;
+	PTR32(smCHAR) lpChar_ValhallaTower;
 	DWORD	dwScoreLogTime;				//공성점수 저장시간
 
 };
+#ifdef _WIN64
+static_assert( sizeof(rsBLESS_CASTLE)==380, "rsBLESS_CASTLE must keep its 32-bit layout (BlessCastle.dat)" );
+#endif
 
 extern rsBLESS_CASTLE	rsBlessCastle;				//블래스 캐슬 공성 정보
 

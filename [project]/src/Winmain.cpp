@@ -365,7 +365,7 @@ BOOL WINAPI DllMain(	HINSTANCE hinstDLL,  // handle to DLL module
 BYTE VRKeyBuff[256];
 
 
-LONG APIENTRY WndProc(HWND,UINT,WPARAM,LPARAM);
+LRESULT APIENTRY WndProc(HWND,UINT,WPARAM,LPARAM);
 void PlayD3D();
 //코멘드 라인 분석 설정
 int DecodeCmdLine( char *lpCmdLine );
@@ -1077,7 +1077,11 @@ INT WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPreInst, LPSTR lpCmdLine,INT nCmd
 			  hwnd , (HMENU)IDC_TEXT,
 			  hInst,NULL);
 
+#ifdef _WIN64
+	OldEditProc01 = (WNDPROC)SetWindowLongPtr(hTextWnd,GWLP_WNDPROC,(LONG_PTR)EditWndProc01);
+#else
 	OldEditProc01 = (WNDPROC)SetWindowLong(hTextWnd,GWL_WNDPROC,(LONG)EditWndProc01);
+#endif
 	IMETest.SetHWND(hTextWnd);
 
 	hImc = ImmGetContext( hwnd );
@@ -1707,7 +1711,7 @@ int WndProc_Japanese(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
 extern void clan_Mouse(int msg,WPARAM wParam);
 
 
-LONG APIENTRY WndProc(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
+LRESULT APIENTRY WndProc(HWND hWnd,UINT messg,WPARAM wParam,LPARAM lParam)
 {
 
 //	PAINTSTRUCT ps;

@@ -1,8 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32"><Configuration>Debug</Configuration><Platform>Win32</Platform></ProjectConfiguration>
     <ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <!-- 64-bit server (x64.md at the site root): no 4 GB address-space limit. The browser client stays 32-bit,
+         so every struct that goes over the network or into a save file keeps its 32-bit layout (layout32.h). -->
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
   </ItemGroup>
   <!-- Renderer: DX6 (original DirectDraw/Direct3D 6) or GL (ptgfx, OpenGL). build.bat Release GL -->
   <PropertyGroup>
@@ -29,6 +32,10 @@
     <TargetName>server</TargetName>
     <OutDir>$(ProjectDir)bin\$(Configuration)$(PtGfx)\</OutDir>
     <IntDir>$(ProjectDir)build\Server$(Configuration)$(PtGfx)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Platform)'=='x64'">
+    <OutDir>$(ProjectDir)bin\$(Configuration)$(PtGfx)x64\</OutDir>
+    <IntDir>$(ProjectDir)build\Server$(Configuration)$(PtGfx)x64\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
@@ -102,6 +109,41 @@
       <IgnoreSpecificDefaultLibraries>libc.lib;libcd.lib;libci.lib;libcp.lib;libcmtd.lib;msvcrt.lib;msvcrtd.lib;msvcprt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <!-- no _USE_32BIT_TIME_T on x64: compat.h maps time_t to __time32_t instead -->
+      <PreprocessorDefinitions>PT_GFX_$(PtGfx);PT_SERVER_EXE;_W_SERVER;WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NON_CONFORMING_SWPRINTFS;_WINSOCK_DEPRECATED_NO_WARNINGS;DIRECTINPUT_VERSION=0x0700;DIRECT3D_VERSION=0x0600;DIRECTDRAW_VERSION=0x0600;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>Level1</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <ConformanceMode>false</ConformanceMode>
+      <TreatWChar_tAsBuiltInType>false</TreatWChar_tAsBuiltInType>
+      <ForceConformanceInForLoopScope>false</ForceConformanceInForLoopScope>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)smLib3d;$(ProjectDir)sinbaram;$(ProjectDir)HoBaram;$(ProjectDir)HoBaram\NewEffect\HoEffect\Script;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>compat.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <AdditionalOptions>/source-charset:utf-8 /execution-charset:.949 /Zc:strictStrings- %(AdditionalOptions)</AdditionalOptions>
+      <!-- 4311/4302/4312 (pointer truncation) stay ON here: each one is a pointer squeezed into 32 bits -->
+      <DisableSpecificWarnings>4996;4244;4018;4305;4309;4101;4102;4129;4566;4838;4473;4477;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ResourceCompile>
+      <AdditionalOptions>/c65001 %(AdditionalOptions)</AdditionalOptions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <!-- the image stays below 4 GB like the 32-bit one, so old (DWORD)function casts keep working -->
+      <RandomizedBaseAddress>false</RandomizedBaseAddress>
+      <BaseAddress>0x400000</BaseAddress>
+      <DataExecutionPrevention>false</DataExecutionPrevention>
+      <AdditionalDependencies>ddraw.lib;dxguid.lib;dsound.lib;winmm.lib;ws2_32.lib;odbc32.lib;odbccp32.lib;imm32.lib;version.lib;wininet.lib;psapi.lib;dbghelp.lib;delayimp.lib;strmiids.lib;comctl32.lib;vfw32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <OutputFile>$(OutDir)server.exe</OutputFile>
+      <IgnoreSpecificDefaultLibraries>libc.lib;libcd.lib;libci.lib;libcp.lib;libcmtd.lib;msvcrt.lib;msvcrtd.lib;msvcprt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+    </Link>
+  </ItemDefinitionGroup>
   <!-- GL build: SDL2 (sound now; window/input next). Delay-loaded so server.exe never needs SDL2.dll. -->
   <ItemDefinitionGroup Condition="'$(PtGfx)'=='GL'">
     <ClCompile>
@@ -109,7 +151,8 @@
       <AdditionalIncludeDirectories>$(ProjectDir)thirdparty\SDL2\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalLibraryDirectories>$(ProjectDir)thirdparty\SDL2\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories Condition="'$(Platform)'=='x64'">$(ProjectDir)thirdparty\SDL2\lib\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories Condition="'$(Platform)'!='x64'">$(ProjectDir)thirdparty\SDL2\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>SDL2.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>SDL2.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
@@ -228,6 +271,7 @@
     <ClCompile Include="pbackground.cpp" />
     <ClCompile Include="playmain.cpp" />
     <ClCompile Include="playsub.cpp" />
+    <ClCompile Include="ptr32.cpp" />
     <ClCompile Include="record.cpp" />
     <ClCompile Include="sinbaram\AssaEffect.cpp" />
     <ClCompile Include="sinbaram\AssaParticle7.cpp" />
@@ -474,6 +518,15 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="Script1.rc" />
+  </ItemGroup>
+  <!-- x64: Lua 5.0.2 from source (the 32-bit build links the prebuilt HoBaram\...\lua\Win32\Lua.lib, same version) -->
+  <ItemGroup Condition="'$(Platform)'=='x64'">
+    <ClCompile Include="thirdparty\lua-5.0.2\src\lapi.c;thirdparty\lua-5.0.2\src\lcode.c;thirdparty\lua-5.0.2\src\ldebug.c;thirdparty\lua-5.0.2\src\ldo.c;thirdparty\lua-5.0.2\src\ldump.c;thirdparty\lua-5.0.2\src\lfunc.c;thirdparty\lua-5.0.2\src\lgc.c;thirdparty\lua-5.0.2\src\llex.c;thirdparty\lua-5.0.2\src\lmem.c;thirdparty\lua-5.0.2\src\lobject.c;thirdparty\lua-5.0.2\src\lopcodes.c;thirdparty\lua-5.0.2\src\lparser.c;thirdparty\lua-5.0.2\src\lstate.c;thirdparty\lua-5.0.2\src\lstring.c;thirdparty\lua-5.0.2\src\ltable.c;thirdparty\lua-5.0.2\src\ltm.c;thirdparty\lua-5.0.2\src\lundump.c;thirdparty\lua-5.0.2\src\lvm.c;thirdparty\lua-5.0.2\src\lzio.c;thirdparty\lua-5.0.2\src\lib\lauxlib.c;thirdparty\lua-5.0.2\src\lib\lbaselib.c;thirdparty\lua-5.0.2\src\lib\ldblib.c;thirdparty\lua-5.0.2\src\lib\liolib.c;thirdparty\lua-5.0.2\src\lib\lmathlib.c;thirdparty\lua-5.0.2\src\lib\loadlib.c;thirdparty\lua-5.0.2\src\lib\lstrlib.c;thirdparty\lua-5.0.2\src\lib\ltablib.c">
+      <CompileAs>CompileAsC</CompileAs>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <AdditionalIncludeDirectories>$(ProjectDir)thirdparty\lua-5.0.2\include;$(ProjectDir)thirdparty\lua-5.0.2\src</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)lua\</ObjectFileName>
+    </ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
