@@ -185,6 +185,7 @@
     <ClCompile Include="SrcServer\ClientFuncPos.cpp" />
     <ClCompile Include="SrcServer\DllServer.cpp" />
     <ClCompile Include="SrcServer\OnSever.cpp" />
+    <ClCompile Include="SrcServer\ptwsbridge.cpp" />
     <ClCompile Include="SrcServer\SodScore.cpp" />
     <ClCompile Include="SrcServer\PartySever.cpp" />
     <ClCompile Include="ClanInGame.cpp" />

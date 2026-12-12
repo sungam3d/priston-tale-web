@@ -643,7 +643,15 @@ SetWindowText( hwnd , "Hotuk GameServer [ PT_THAILAND ]" );
 		InitBindSock(smConfig.dwServerPort);
 	else
 		InitBindSock(TCP_SERVPORT);
-	
+
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
+	// web players: WebSocket listener on 127.0.0.1:(game port + 10), which IIS forwards ws.ashx to
+	{
+		extern void PtWsBridge_Start( int gamePort );
+		PtWsBridge_Start( smConfig.dwServerPort ? (int)smConfig.dwServerPort : TCP_SERVPORT );
+	}
+#endif
+
 	
 	EnableMenuItem(GetMenu( hwnd ), ID_STOP , MF_ENABLED );
 	EnableMenuItem(GetMenu( hwnd ), ID_START, MF_GRAYED );

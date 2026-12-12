@@ -60,18 +60,27 @@ It's about 2.2 GB. The examples below use `C:\inetpub\priston`.
 Right-click Start, open **Windows PowerShell (Admin)** or **Terminal (Admin)**, and run:
 
 ```
-Enable-WindowsOptionalFeature -Online -All -FeatureName IIS-WebServerRole,IIS-WebServer,IIS-StaticContent,IIS-DefaultDocument,IIS-WebSockets,IIS-ASPNET45,IIS-NetFxExtensibility45,IIS-ISAPIExtensions,IIS-ISAPIFilter,IIS-ManagementConsole
+Enable-WindowsOptionalFeature -Online -All -FeatureName IIS-WebServerRole,IIS-WebServer,IIS-StaticContent,IIS-DefaultDocument,IIS-WebSockets,IIS-ManagementConsole
 ```
 
-Prefer clicking? *Turn Windows features on or off* → *Internet Information Services* → *World Wide Web Services* → *Application Development Features*: tick **WebSocket Protocol** and **ASP.NET 4.8**. Also tick *Web Management Tools* → **IIS Management Console**.
+Prefer clicking? *Turn Windows features on or off* → *Internet Information Services* → *World Wide Web Services* → *Application Development Features*: tick **WebSocket Protocol**. Also tick *Web Management Tools* → **IIS Management Console**.
 
-> **Don't skip WebSocket Protocol.** Without it the game loads, but every login says it can't reach the server.
+Then install Microsoft's free **URL Rewrite 2.1** and **Application Request Routing 3.0** for IIS (from iis.net), and turn on ARR's proxy in the same admin window:
+
+```
+& "$env:windir\system32\inetsrv\appcmd.exe" set config -section:system.webServer/proxy /enabled:true /commit:apphost
+```
+
+ASP.NET is not needed. The game's connection (`/ws.ashx`) is forwarded by IIS to server.exe itself, which
+listens for it on `127.0.0.1` at its game port + 10 (10017). The rule is in the site's `web.config`.
+
+> **Don't skip WebSocket Protocol, URL Rewrite or ARR.** Without them the game loads, but every login says it can't reach the server.
 
 ### 3. Point IIS at the folder
 
 Open **IIS Manager** (search the Start menu for "IIS") → *Sites* → *Default Web Site* → *Basic Settings…*, and set **Physical path** to `C:\inetpub\priston`.
 
-The application pool's defaults (.NET CLR v4.0, Integrated) are right.
+The application pool's defaults are fine.
 If you put the folder outside `C:\inetpub`, give **IIS_IUSRS** Read access to it (right-click → Properties → Security).
 
 ### 4. Start the game server
@@ -130,7 +139,7 @@ Add `?debugnet` to the address (`http://localhost/?debugnet`). The log under the
 |---|---|
 | Login can't connect to the server | Is server.exe running, and has it had 2 minutes? Is **WebSocket Protocol** on (step 2)? Run `iisreset` after turning it on. |
 | Black page or "SharedArrayBuffer" error | You're on `http://` from another PC. Use the `https://` address (step 6), or `http://localhost/` on the server PC. |
-| `/ws.ashx` shows 404 or 500 instead of "Bad Request" | ASP.NET 4.8 is missing (step 2), or the app pool isn't .NET v4.0. "Bad Request" is the normal answer to a plain visit. |
+| `/ws.ashx` shows 404 or 502 instead of "Bad Request" | 404: URL Rewrite is missing (step 2). 502: server.exe isn't running yet, or ARR's proxy is off. "Bad Request" is the normal answer to a plain visit. |
 | Game files fail to load (404s in F12 → Console) | The `data` folder or its `web.config` is missing. |
 | "Please re-enter your password" | That ID already exists with another password. |
 
