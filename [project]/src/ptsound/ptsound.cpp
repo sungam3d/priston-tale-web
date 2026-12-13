@@ -33,7 +33,13 @@ static inline LONG Clamp( LONG v, LONG lo, LONG hi ) { return v<lo ? lo : v>hi ?
 
 static SDL_AudioDeviceID			s_Device = 0;
 static std::vector<PtSoundBuffer *>	s_Buffers;		// every secondary buffer (mixed when playing)
+#ifdef PT_WEB
+// Silent until the page's volume settings are known (OpenDevice below, then Winmain.cpp
+// PtWeb_PollOptions): starting at 1 played the intro music at full volume for a moment.
+static float s_MusicGain = 0.0f, s_EffectsGain = 0.0f;
+#else
 static float s_MusicGain = 1.0f, s_EffectsGain = 1.0f;	// master volumes (PtSound_SetMasterVolume)
+#endif
 
 static void Log( const char *szFormat, ... )
 {
@@ -244,6 +250,15 @@ static BOOL OpenDevice()
 	if ( s_Device ) return TRUE;
 #ifdef PT_WEB
 	if ( !PtSound_HaveAudio() ) return FALSE;		// the offline server's Web Worker has no audio
+#endif
+#ifdef PT_WEB
+	// web\settings.js sets Module.ptOpts before game.js loads, so the saved volumes are
+	// already there: use them before the first sound plays, not at the first frame.
+	{
+		double music = EM_ASM_DOUBLE({ var o = Module['ptOpts']; return o && typeof o.music=='number' ? o.music : -1; });
+		double effects = EM_ASM_DOUBLE({ var o = Module['ptOpts']; return o && typeof o.effects=='number' ? o.effects : -1; });
+		if ( music>=0 && effects>=0 ) PtSound_SetMasterVolume( (float)music, (float)effects );
+	}
 #endif
 	SDL_SetMainReady();
 	if ( SDL_InitSubSystem( SDL_INIT_AUDIO )!=0 ) { Log( "SDL audio init failed: %s", SDL_GetError() ); return FALSE; }
