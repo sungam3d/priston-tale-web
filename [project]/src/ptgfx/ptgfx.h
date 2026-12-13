@@ -122,6 +122,10 @@ void PtGfx_SkyLights( const PtWeatherScene *s, const PtSkyLight *sun, const PtSk
 // variables, window and projection (Winmain.cpp PtWeb_PollDisplay).
 BOOL PtGfx_ResizeBackBuffer( int gw, int gh, int pw, int ph );
 
+// A whole picture (e.g. a loading screen) onto the back buffer, as big as fits with its
+// shape kept, centred, smoothly scaled at the GPU size (ptgfx_surface.cpp).
+void PtGfx_DrawImageFit( LPDIRECTDRAWSURFACE4 lpSrc );
+
 // Fonts are forced to non-antialiased so GDI text has no colour fringes when
 // drawn into the transparent text overlay.
 HFONT WINAPI PtGfx_CreateFontA( int cHeight, int cWidth, int cEscapement, int cOrientation, int cWeight,

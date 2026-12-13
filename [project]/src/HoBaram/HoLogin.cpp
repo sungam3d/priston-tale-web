@@ -2390,7 +2390,24 @@ int HoLogin::DrawMap(int alpha)
 	
 	if(GameMapImage)
 	{
-		DrawSprite((smScreenWidth/2-800/2), (smScreenHeight/2-600/2), GameMapImage, 0, 0,800, 600);
+		// The loading pictures are 1920x1280: show all of it, as big as the window allows
+		// (the original drew only the top-left 800x600 of it, 1:1).
+#ifdef PT_GFX_GL
+		void PtGfx_DrawImageFit( LPDIRECTDRAWSURFACE4 lpSrc );
+		PtGfx_DrawImageFit( GameMapImage );
+#else
+		DDSURFACEDESC2 ddsd;
+		ZeroMemory( &ddsd, sizeof(ddsd) );
+		ddsd.dwSize = sizeof(ddsd);
+		GameMapImage->GetSurfaceDesc( &ddsd );
+		int iw = ddsd.dwWidth, ih = ddsd.dwHeight;
+		if ( iw>0 && ih>0 ) {
+			int w = smScreenWidth, h = ih*smScreenWidth/iw;
+			if ( h>smScreenHeight ) { h = smScreenHeight; w = iw*smScreenHeight/ih; }
+			RECT dst = { (smScreenWidth-w)/2, (smScreenHeight-h)/2, (smScreenWidth-w)/2 + w, (smScreenHeight-h)/2 + h };
+			lpDDSBack->Blt( &dst, GameMapImage, NULL, DDBLT_WAIT, NULL );
+		}
+#endif
 	}
 	return TRUE;
 }

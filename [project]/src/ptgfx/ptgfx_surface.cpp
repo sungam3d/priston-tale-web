@@ -933,6 +933,8 @@ BOOL PtGfx_ResizeBackBuffer( int gw, int gh, int pw, int ph )
 	return TRUE;
 }
 
+static BOOL s_2DSmooth = FALSE;		// PtGfx_DrawImageFit: mipmapped bilinear instead of nearest
+
 // Draws src (in texture pixels, top-down) to dst (render target pixels, top-down).
 void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RECT &dst, BOOL bKeyed, BOOL bOpaque, BOOL bBlend, BOOL bPhysDst )
 {
@@ -947,7 +949,7 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 		scrW = (float)vp[2]; scrH = (float)vp[3];
 	}
 	// drawn bigger than the game size: sharp-bilinear instead of nearest
-	BOOL bSharp = b && b->IsScaled() && !bPhysDst;
+	BOOL bSharp = b && b->IsScaled() && !bPhysDst && !s_2DSmooth;
 
 	float u0 = (float)src.left/texW, u1 = (float)src.right/texW;
 	float v0 = (float)src.top/texH,  v1 = (float)src.bottom/texH;
@@ -963,8 +965,8 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 	glUniform4f( g_PtGL.u2D_Box, u0<u1 ? u0 : u1, v0<v1 ? v0 : v1, u0<u1 ? u1 : u0, v0<v1 ? v1 : v0 );
 	glActiveTexture( GL_TEXTURE0 );
 	glBindTexture( GL_TEXTURE_2D, tex );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, bSharp ? GL_LINEAR : GL_NEAREST );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, s_2DSmooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, ( bSharp || s_2DSmooth ) ? GL_LINEAR : GL_NEAREST );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
 
@@ -995,6 +997,33 @@ void PtGfx_Draw2DQuad( GLuint tex, int texW, int texH, const RECT &src, const RE
 
 	PtGfx_InvalidateDeviceState();
 	(void)rt;
+}
+
+// ptgfx.h: a whole picture onto the back buffer, as big as fits (aspect kept, centred), in
+// the GPU's own pixels and smoothly scaled - the loading screens are 1920x1280 and the old
+// code showed only their top-left 800x600.
+void PtGfx_DrawImageFit( LPDIRECTDRAWSURFACE4 lpSrc )
+{
+	PtSurface *s = (PtSurface *)lpSrc, *b = g_PtGL.pBack;
+	if ( !s || !b || !b->m_FBO || !g_PtGL.bContext ) return;
+	int iw = s->Width(), ih = s->Height(), pw = b->PhysW(), ph = b->PhysH();
+	if ( iw<=0 || ih<=0 || pw<=0 || ph<=0 ) return;
+	int w = pw, h = (int)( (long long)ih*pw/iw );
+	if ( h>ph ) { h = ph; w = (int)( (long long)iw*ph/ih ); }
+	RECT src = { 0, 0, iw, ih };
+	RECT dst = { (pw-w)/2, (ph-h)/2, (pw-w)/2 + w, (ph-h)/2 + h };
+	GLuint tex = s->GetGLTexture();
+	glBindTexture( GL_TEXTURE_2D, tex );
+	glTexParameteri( GL_TEXTURE_2D, 0x813D /*GL_TEXTURE_MAX_LEVEL*/, 1000 );
+	glGenerateMipmap( GL_TEXTURE_2D );
+	PtSurface *pOld = g_PtGL.pRenderTarget;
+	PtGfx_BindRenderTarget( b );
+	s_2DSmooth = TRUE;
+	PtGfx_Draw2DQuad( tex, iw, ih, src, dst, FALSE, TRUE, FALSE, TRUE );
+	s_2DSmooth = FALSE;
+	g_PtStats.Blits++;
+	PtGfx_BindRenderTarget( pOld );
+	b->m_bGPUNewer = TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////////
