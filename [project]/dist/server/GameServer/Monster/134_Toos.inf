@@ -1,12 +1,12 @@
-//Roblanco - level 137. Made for the new fields (fields.md): stats scaled from Sathla.
+//Toos - level 134. Made for the new fields (fields.md): stats scaled from Sathla.
 *모델크기		1
 *속성			적
-*모양파일		"char\monster\Roblanko\Roblanko.ini"
+*모양파일		"char\monster\Toos\Toos.ini"
 
-*이름			"Roblanco"
-*Name			"Roblanco"
+*이름			"Toos"
+*Name			"Toos"
 
-*레벨			137
+*레벨			134
 *활동시간		제한없음
 *조직			1 1
 *지능			9
@@ -18,15 +18,15 @@
 *기술공격률		45
 *기술공격거리		350
 *기술공격범위		200
-*기술공격력		1360	1460
-*공격력			1310	1410
+*기술공격력		1400	1500
+*공격력			1350	1450
 
-*흡수율			93
+*흡수율			88
 *블럭율			46
 *스턴율			31
-*방어력			2920
+*방어력			2700
 *공격속도		9
-*명중력			3580
+*명중력			3400
 *특수공격률		45
 
 *크기			중대형
@@ -39,14 +39,14 @@
 *독			85
 *매직			5
 
-*몬스터종족		디먼
+*몬스터종족		메카닉
 *이동속도		4
 *이동타입		0
 
 *물약보유수	3
 *물약보유률		100
 
-*경험치			6825370
+*경험치			5000000
 
 *아이템카운터		1
 *아이템 	22973	없음

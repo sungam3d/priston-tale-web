@@ -7,13 +7,13 @@
 *출현수			2
 
 //		몬스터 이름          출현빈도
-*출연자		"Tus"		16
-*출연자		"Tis"		16
+*출연자		"Toos"		16
+*출연자		"Tees"		16
 *출연자		"Raeda"		15
-*출연자		"Granzium"		15
-*출연자		"Roblanco"		14
-*출연자		"Oblanco"		12
-*출연자		"Silas"		12
+*출연자		"Grangium"		15
+*출연자		"Roblanko"		14
+*출연자		"Oblanko"		12
+*출연자		"Sylers"		12
 
 //		몬스터 이름             대동몬스터 이름		대동몬스터출현수	출현시간
 *출연자두목	"Deius"		"Raeda"		2		4 10 16 22

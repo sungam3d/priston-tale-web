@@ -1,12 +1,12 @@
-//Oblanco - level 138. Made for the new fields (fields.md): stats scaled from Sathla.
+//Roblanko - level 137. Made for the new fields (fields.md): stats scaled from Sathla.
 *모델크기		1
 *속성			적
-*모양파일		"char\monster\Oblanko\Oblanko.ini"
+*모양파일		"char\monster\Roblanko\Roblanko.ini"
 
-*이름			"Oblanco"
-*Name			"Oblanco"
+*이름			"Roblanko"
+*Name			"Roblanko"
 
-*레벨			138
+*레벨			137
 *활동시간		제한없음
 *조직			1 1
 *지능			9
@@ -18,15 +18,15 @@
 *기술공격률		45
 *기술공격거리		350
 *기술공격범위		200
-*기술공격력		1390	1490
-*공격력			1340	1440
+*기술공격력		1600	1700
+*공격력			1550	1650
 
-*흡수율			93
+*흡수율			95
 *블럭율			46
 *스턴율			31
-*방어력			2960
+*방어력			3000
 *공격속도		9
-*명중력			3640
+*명중력			3580
 *특수공격률		45
 
 *크기			중대형
@@ -39,14 +39,14 @@
 *독			85
 *매직			5
 
-*몬스터종족		디먼
+*몬스터종족		메카닉
 *이동속도		4
 *이동타입		0
 
 *물약보유수	3
 *물약보유률		100
 
-*경험치			7234892
+*경험치			5900000
 
 *아이템카운터		1
 *아이템 	22973	없음

@@ -1,12 +1,12 @@
-//Tis - level 134. Made for the new fields (fields.md): stats scaled from Sathla.
+//Oblanko - level 138. Made for the new fields (fields.md): stats scaled from Sathla.
 *모델크기		1
 *속성			적
-*모양파일		"char\monster\Tees\Tees.ini"
+*모양파일		"char\monster\Oblanko\Oblanko.ini"
 
-*이름			"Tis"
-*Name			"Tis"
+*이름			"Oblanko"
+*Name			"Oblanko"
 
-*레벨			134
+*레벨			138
 *활동시간		제한없음
 *조직			1 1
 *지능			9
@@ -18,15 +18,15 @@
 *기술공격률		45
 *기술공격거리		350
 *기술공격범위		200
-*기술공격력		1270	1370
-*공격력			1220	1320
+*기술공격력		1650	1750
+*공격력			1600	1700
 
-*흡수율			92
+*흡수율			96
 *블럭율			46
 *스턴율			31
-*방어력			2800
+*방어력			3000
 *공격속도		9
-*명중력			3400
+*명중력			3640
 *특수공격률		45
 
 *크기			중대형
@@ -39,14 +39,14 @@
 *독			85
 *매직			5
 
-*몬스터종족		디먼
+*몬스터종족		메카닉
 *이동속도		4
 *이동타입		0
 
 *물약보유수	3
 *물약보유률		100
 
-*경험치			5730712
+*경험치			6100000
 
 *아이템카운터		1
 *아이템 	22973	없음
