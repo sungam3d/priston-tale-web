@@ -82,6 +82,7 @@ static const char *s_FS =
 	"uniform int uWxVol; uniform vec4 uWxBank; uniform vec4 uWxGround; uniform vec4 uWxBankUV; uniform vec4 uWxGroundUV;\n"
 	"uniform vec4 uWxGCol; uniform vec4 uWxHt; uniform sampler2D uWxNoise; uniform sampler2D uWxHeight;\n"
 	"uniform vec4 uWxStill; uniform vec2 uWxStillUV;\n"		// still ground fog: as uWxGround, and its noise coordinates
+	"uniform vec4 uWxSnow; uniform vec2 uWxSnowUV;\n"		// lying snow: x amount (0: not this draw); its drifts' noise coordinates
 	"in vec3 vWxRel;\n"
 	"out vec4 oColor;\n"
 	"vec2 coord( int i ) {\n"
@@ -292,7 +293,8 @@ static const char *s_FS =
 	"	gx[2] = dFdx( vTex2 ); gy[2] = dFdy( vTex2 ); gx[3] = dFdx( vTex3 ); gy[3] = dFdy( vTex3 );\n"
 	"	gx[4] = dFdx( vTex4 ); gy[4] = dFdy( vTex4 ); gx[5] = dFdx( vTex5 ); gy[5] = dFdy( vTex5 );\n"
 	"	gx[6] = dFdx( vTex6 ); gy[6] = dFdy( vTex6 ); gx[7] = dFdx( vTex7 ); gy[7] = dFdy( vTex7 );\n"
-	"	vec4 cur = vDiffuse;\n"
+	"	vec3 wdx = dFdx( vWxRel ), wdy = dFdy( vWxRel );\n"		// the face's slope, for the lying snow
+	"	vec4 cur = vDiffuse, t0 = vec4( 1.0 );\n"
 	"	for ( int i=0; i<8; i++ ) {\n"
 	"		if ( uCOp[i]<=1 ) break;\n"				// D3DTOP_DISABLE ends the cascade
 	"		vec4 t = vec4( 1.0 );\n"
@@ -326,6 +328,7 @@ static const char *s_FS =
 	"			else t = PT_SAMPLE( i, c, gx[ci], gy[ci] );\n"
 	"			if ( uColorKey!=0 && uKeyed[i]!=0 && t.a<0.5 ) discard;\n"
 	"		}\n"
+	"		if ( i==0 ) t0 = t;\n"
 	"		vec3 rgb = op( uCOp[i], arg( uCA1[i], cur, t ), arg( uCA2[i], cur, t ), cur, t ).rgb;\n"
 	"		float al = uAOp[i]<=1 ? cur.a :\n"
 	// 100: DirectX 5 TEXTUREMAPBLEND MODULATE - texture alpha times vertex alpha (vertex alpha
@@ -337,6 +340,47 @@ static const char *s_FS =
 	"	}\n"
 	"	if ( uSpecular!=0 ) cur.rgb = clamp( cur.rgb + vSpecular.rgb, 0.0, 1.0 );\n"
 	"	if ( !alphaPass( cur.a ) ) discard;\n"
+	// Lying snow (the snow weathers, the map's own draws): it settles on faces that look
+	// up - floors, steps, the tops of walls and fences, roofs up to a steep slope - and
+	// slides off walls. Drifts (big noise) make it deeper in some places and thin in
+	// others, where the ground shows through at a crisp, uneven edge with a damp rim.
+	// Lit like the surface under it: the light falling on the face is the pixel's colour
+	// over its texture's (day, night, lamps, the map's baked shade), its colour the
+	// vertex light's (warm under a lamp). A few glints in daylight.
+	"	float snow = 0.0;\n"
+	"	if ( uWxVol!=0 && uWxSnow.x>0.0 ) {\n"
+	"		vec3 nr = cross( wdx, wdy );\n"
+	"		float nl = length( nr );\n"
+	"		nr = nl>1e-10 ? nr/nl : vec3( 0.0 );\n"
+	"		if ( dot( nr, vWxRel )>0.0 ) nr = -nr;\n"					// the side facing the camera
+	"		float dist = length( vWxRel );\n"
+	"		vec2 pw = vWxRel.xz/" PTSNOW_TILE_TEXT " + uWxSnowUV;\n"		// fixed to the world
+	"		float big = textureLod( uWxNoise, pw, 0.0 ).r;\n"				// drifts, ~900 units
+	"		float mid = textureLod( uWxNoise, pw*4.0, 0.0 ).b;\n"			// patches, ~110 units
+	"		float near = 1.0 - smoothstep( 450.0, 1300.0, dist );\n"		// fine grain only near (no shimmer far off)
+	"		float fine = mix( 0.5, textureLod( uWxNoise, pw*32.0, 0.0 ).a, near );\n"	// grain, ~7 units
+	"		float lie = nr.y + ( big - 0.5 )*0.3 + ( mid - 0.5 )*0.24 + ( fine - 0.5 )*0.16 + ( uWxSnow.x - 1.0 )*0.6;\n"
+	"		float a = smoothstep( 0.40, 0.56, lie );\n"
+	"		a *= smoothstep( 0.55, 0.9, cur.a );\n"						// see-through faces (water) take none
+	"		snow = a*mix( 0.8, 1.0, smoothstep( 0.5, 0.8, lie ) );\n"		// thinner near its edge
+	"		float rim = a*( 1.0 - a )*4.0;\n"
+	"		cur.rgb *= 1.0 - 0.16*rim;\n"									// damp where it is melting at the edge
+	"		const vec3 lum = vec3( 0.3, 0.59, 0.11 );\n"
+	"		float L = clamp( ( dot( cur.rgb, lum ) + 0.03 )/( dot( t0.rgb, lum ) + 0.03 ), 0.0, 1.3 );\n"
+	"		vec3 hue = clamp( vDiffuse.rgb/max( dot( vDiffuse.rgb, lum ), 0.04 ), 0.0, 1.6 );\n"
+	"		vec3 sc = vec3( 0.90, 0.93, 0.97 )*( 0.84 + 0.16*clamp( nr.y, 0.0, 1.0 ) )*( 0.95 + 0.1*fine );\n"
+	"		sc *= 0.91 + 0.12*mid*( 0.6 + 0.4*big );\n"					// soft swells across the drifts
+
+	"		sc *= L*mix( vec3( 1.0 ), hue, 0.55 );\n"
+	// glints: a few tiny flakes catch the light, changing as the view moves
+	"		uvec2 gc = uvec2( ivec2( floor( pw*4096.0 ) ) + 65536 );\n"
+	"		uvec3 gd = uvec3( ivec3( floor( normalize( vWxRel )*24.0 ) ) + 64 );\n"
+	"		uint h = gc.x*1597334677u + gc.y*3812015801u + gd.x*2654435761u + gd.y*2246822519u + gd.z*3266489917u;\n"
+	"		h ^= h>>15; h *= 2246822519u; h ^= h>>13;\n"
+	"		float g = float( h & 0xFFFFu )/65535.0;\n"
+	"		sc += step( 0.9965, g )*0.45*near*smoothstep( 0.6, 1.0, L )*snow;\n"
+	"		cur.rgb = mix( cur.rgb, min( sc, vec3( 1.0 ) ), snow );\n"
+	"	}\n"
 	"	if ( uSRecv!=0 ) {\n"
 	"		if ( uShadowDbg!=0 ) {\n"			// test view 2: blue = inside the shadow map, red = in shadow
 	"			vec3 s = vShadow;\n"
@@ -344,7 +388,11 @@ static const char *s_FS =
 	"			float lit = inside ? textureGrad( uShadowMap, vec3( s.xy, s.z - shadowBias ), vec2( 0.0 ), vec2( 0.0 ) ) : 1.0;\n"
 	"			cur.rgb = mix( cur.rgb, inside ? vec3( 1.0-lit, 0.0, lit ) : vec3( 0.0, 1.0, 0.0 ), 0.5 );\n"
 	"		}\n"
-	"		else cur.rgb *= sunLight();\n"
+	"		else {\n"
+	"			float sl = sunLight();\n"
+	"			cur.rgb *= sl;\n"
+	"			cur.rgb *= mix( vec3( 1.0 ), vec3( 0.86, 0.93, 1.1 ), clamp( snow*( 1.0 - sl )*2.5, 0.0, 1.0 ) );\n"	// snow in shade turns blue
+	"		}\n"
 	"	}\n"
 	"	if ( uFogMode==1 ) cur.rgb = mix( uFogColor.rgb, cur.rgb, vSpecular.a );\n"						// vertex fog
 	"	else if ( uFogMode==2 ) {\n"																		// table fog (eye distance)
@@ -471,7 +519,7 @@ public:
 	GLint		u_SRecv, u_SRot, u_SProj, u_SEye, u_SLightR, u_SLightU, u_SLightD, u_ShadowDark, u_ShadowSoft;		// shadows
 	GLint		u_WxMode, u_WxTint, u_WxFog;		// weather
 	GLint		u_WxVol, u_WxRot, u_WxProj, u_WxBank, u_WxGround, u_WxBankUV, u_WxGroundUV, u_WxGCol, u_WxHt;	// fog banks
-	GLint		u_WxStill, u_WxStillUV;
+	GLint		u_WxStill, u_WxStillUV, u_WxSnow, u_WxSnowUV;
 	GLint		u_HalfPix, u_Sharp, u_ScaleXY;		// render scale (widescreen.md)
 	GLint		u_UVBox;							// a 2D quad's texture range (widescreen.md round 5)
 	GLint		u_SFarK, u_SFarO, u_SFarOn;			// far shadow map (widescreen.md)
@@ -482,7 +530,7 @@ public:
 		UC_Keyed, UC_TexAlpha, UC_Sharp, UC_TFactor, UC_Specular, UC_ColorKey, UC_AlphaFunc, UC_AlphaRef, UC_FogMode,
 		UC_FogColor, UC_FogRange, UC_WxMode, UC_WxTint, UC_WxFog, UC_SRecv, UC_SRot, UC_SProj, UC_SEye, UC_SLightR,
 		UC_SLightU, UC_SLightD, UC_ShadowDark, UC_ShadowSoft, UC_SFarOn, UC_SFarK, UC_SFarO, UC_UVBox,
-		UC_WxVol, UC_WxRot, UC_WxProj, UC_WxBank, UC_WxGround, UC_WxBankUV, UC_WxGroundUV, UC_WxGCol, UC_WxHt, UC_WxStill, UC_WxStillUV, UC_COUNT };
+		UC_WxVol, UC_WxRot, UC_WxProj, UC_WxBank, UC_WxGround, UC_WxBankUV, UC_WxGroundUV, UC_WxGCol, UC_WxHt, UC_WxStill, UC_WxStillUV, UC_WxSnow, UC_WxSnowUV, UC_COUNT };
 	struct UCache { int n; BYTE d[48]; };
 	UCache		m_UC[UC_COUNT];
 	BOOL UCChanged( int slot, const void *p, int bytes )
@@ -609,6 +657,8 @@ public:
 		u_WxHt = glGetUniformLocation( m_Prog, "uWxHt" );
 		u_WxStill = glGetUniformLocation( m_Prog, "uWxStill" );
 		u_WxStillUV = glGetUniformLocation( m_Prog, "uWxStillUV" );
+		u_WxSnow = glGetUniformLocation( m_Prog, "uWxSnow" );
+		u_WxSnowUV = glGetUniformLocation( m_Prog, "uWxSnowUV" );
 		glUniform1i( glGetUniformLocation( m_Prog, "uWxNoise" ), PTFOG_NOISE_UNIT );
 		glUniform1i( glGetUniformLocation( m_Prog, "uWxHeight" ), PTFOG_HEIGHT_UNIT );
 		glUniform1i( u_WxVol, 0 );
@@ -712,6 +762,10 @@ public:
 		U4f( UC_WxHt, u_WxHt, W.Ht[0], W.Ht[1], W.Ht[2], W.Ht[3] );
 		U4f( UC_WxStill, u_WxStill, W.Still[0], W.Still[1], W.Still[2], W.Still[3] );
 		U2f( UC_WxStillUV, u_WxStillUV, W.StillUV[0], W.StillUV[1] );
+		// lying snow: the map's own draws, not glows (added colour)
+		BOOL glow = m_RS[D3DRENDERSTATE_ALPHABLENDENABLE] && m_RS[D3DRENDERSTATE_DESTBLEND]==D3DBLEND_ONE;
+		U4f( UC_WxSnow, u_WxSnow, W.bMap && !glow ? W.Lying : 0.0f, 0.0f, 0.0f, 0.0f );
+		U2f( UC_WxSnowUV, u_WxSnowUV, W.SnowUV[0], W.SnowUV[1] );
 	}
 
 	static GLenum BlendFactor( DWORD b, BOOL bSrc )

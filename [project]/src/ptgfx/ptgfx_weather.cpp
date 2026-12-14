@@ -229,6 +229,14 @@ void PtGfx_WeatherWorld( BOOL bOn )
 	if ( W.bLook ) PtGfx_InvalidateDeviceState();
 }
 
+void PtGfx_WeatherMap( BOOL bOn )
+{
+	PtWeatherState &W = g_PtWeather;
+	if ( W.bMap==bOn ) return;
+	W.bMap = bOn;
+	if ( W.bVolume ) PtGfx_InvalidateDeviceState();
+}
+
 // ---- fog banks and ground fog ----
 // The noise the fog's shapes come from: a 256x256 tile that repeats, four kinds in the
 // four channels (value noise, several octaves): r, g the banks (big, middling), b, a
@@ -317,7 +325,7 @@ static float TileUV( double v, double size )
 void PtGfx_WeatherVolume( const PtFogVolume *v )
 {
 	PtWeatherState &W = g_PtWeather;
-	BOOL on = v && ( v->Bank[0]>1e-6f || v->Ground[0]>1e-6f || v->Still[0]>1e-6f );
+	BOOL on = v && ( v->Bank[0]>1e-6f || v->Ground[0]>1e-6f || v->Still[0]>1e-6f || v->Lying>1e-3f );
 	if ( on && !W.NoiseTex ) {
 		W.NoiseTex = MakeFogNoise();
 		glGenTextures( 1, &W.HeightTex );
@@ -345,6 +353,9 @@ void PtGfx_WeatherVolume( const PtFogVolume *v )
 		W.Still[0] = v->Still[0]; W.Still[1] = v->Still[1]; W.Still[2] = v->Still[2]; W.Still[3] = 1.0f/v->Still[3];
 		W.StillUV[0] = TileUV( c[0], v->Still[3] );			// fixed to the world: no wind
 		W.StillUV[1] = TileUV( c[2], v->Still[3] );
+		W.Lying = v->Lying;
+		W.SnowUV[0] = TileUV( c[0], PTSNOW_TILE );
+		W.SnowUV[1] = TileUV( c[2], PTSNOW_TILE );
 		// the shader adds (pixel - camera) / tile size to these (the second bank layer at
 		// twice the frequency: tile size / 2)
 		W.BankUV[0] = TileUV( c[0] - v->BankOfs[0], v->Bank[3] );

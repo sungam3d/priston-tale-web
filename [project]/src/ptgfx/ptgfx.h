@@ -129,6 +129,7 @@ struct PtFogVolume {
 	float	Bank[4];			// banks: density (per world unit), top height, coverage threshold (0..1), noise tile size (world units)
 	float	Ground[4];			// ground fog: density, depth, coverage threshold, noise tile size
 	float	Still[4];			// still ground fog (fixed to the ground, flat): the same
+	float	Lying;				// snow lying on the map's faces that look up (floors, steps, roofs): 0 none .. 1
 	double	BankOfs[2], Bank2Ofs[2], GroundOfs[2];	// how far the wind has carried them (world x, z)
 	float	GroundColor[3];
 	double	GridCentre[2];		// world x, z the height grid is centred on
@@ -138,6 +139,11 @@ struct PtFogVolume {
 	double	CamGround;			// world height of the ground under the camera
 };
 void PtGfx_WeatherVolume( const PtFogVolume *v );		// NULL: off
+// Around the map's own drawing (the stage and its objects, not characters or effects):
+// only those draws get the lying snow (PtFogVolume::Lying)
+void PtGfx_WeatherMap( BOOL bOn );
+#define PTSNOW_TILE		3600.0f		// the lying snow's drifts: world units across one tile of their noise
+#define PTSNOW_TILE_TEXT	"3600.0"	// the same, for the shader's text
 
 // widescreen.md: change the screen's back buffer while the game runs - the game size
 // (gw x gh: what the game draws in and gets mouse coordinates in) and the GPU size it is

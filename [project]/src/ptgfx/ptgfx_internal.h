@@ -295,6 +295,8 @@ struct PtWeatherState {
 	float	GroundCol[4];			// rgb, ground height under the camera relative to the camera
 	float	Ht[4];					// height grid: base relative to the camera, grid centre x, z relative to the camera, 1 / grid size
 	float	Still[4], StillUV[2];	// still ground fog: as Ground; its noise coordinates of the camera
+	BOOL	bMap;					// the map itself is being drawn (PtGfx_WeatherMap)
+	float	Lying, SnowUV[2];		// snow lying on the map; its drifts' noise coordinates of the camera (PTSNOW_TILE)
 	GLuint	NoiseTex, HeightTex;
 };
 #define PTFOG_NOISE_UNIT	10		// texture units of the fog's noise and the height grid (stages 0-7, shadows 8-9)

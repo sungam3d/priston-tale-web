@@ -6086,10 +6086,12 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 
 #ifdef PT_GFX_GL
 	PtGfx_ShadowRole( PTSHADOW_RECEIVER );
+	PtGfx_WeatherMap( TRUE );			// snow lies on the map, not on characters
 #endif
 	smRender.bApplyRendObjLight = FALSE;
 	NumPoly = DisplayStage( x ,  y,  z, ax, ay, az );
 #ifdef PT_GFX_GL
+	PtGfx_WeatherMap( FALSE );
 	PtGfx_ShadowRole( PTSHADOW_OFF );
 #endif
 

@@ -71,17 +71,19 @@ struct WxLook {
 	// still ground fog (the snow weathers): small broken patches lying flat, fixed to the
 	// ground (no wind) - the first ground fog, which looked like a white cover
 	float	Still, StillDepth, StillCover;
+	// snow lying on the map: on what faces up (floors, steps, roofs), drifted, 0..1
+	float	Lying;
 };
 static const WxLook s_Looks[WX_KINDS] = {
-	//  tint                      fog colour                 density    rain   snow   wind  storm  sun     bank (density top cover)   ground (density depth cover)   still (density depth cover)
-	{ { 1.00f, 1.00f, 1.00f }, { 0.70f, 0.72f, 0.75f }, 0.0f,      0.0f,  0.0f,    0.0f, 0.0f, 1.00f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.0f,  12.0f, 0.40f },	// clear
-	{ { 0.84f, 0.85f, 0.89f }, { 0.62f, 0.64f, 0.68f }, 0.00012f,  0.0f,  0.0f,   20.0f, 0.0f, 0.40f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.0f,  12.0f, 0.40f },	// cloudy
-	{ { 0.68f, 0.70f, 0.76f }, { 0.50f, 0.53f, 0.58f }, 0.00028f,  0.6f,  0.0f,   40.0f, 0.0f, 0.12f,  0.0012f, 170.0f, 0.55f,     0.012f, 10.0f, 0.50f,     0.0f,  12.0f, 0.40f },	// rain: mist
-	{ { 0.50f, 0.52f, 0.60f }, { 0.34f, 0.36f, 0.42f }, 0.00042f,  1.0f,  0.0f,  170.0f, 1.0f, 0.00f,  0.0015f, 220.0f, 0.52f,     0.010f, 10.0f, 0.52f,     0.0f,  12.0f, 0.40f },	// storm
-	{ { 0.88f, 0.89f, 0.91f }, { 0.74f, 0.76f, 0.78f }, 0.00055f,  0.0f,  0.0f,    0.0f, 0.0f, 0.35f,  0.0045f, 240.0f, 0.42f,     0.035f, 16.0f, 0.42f,     0.0f,  12.0f, 0.40f },	// fog
-	{ { 0.92f, 0.94f, 1.00f }, { 0.82f, 0.85f, 0.90f }, 0.00038f,  0.0f,  0.7f,   25.0f, 0.0f, 0.30f,  0.0015f, 200.0f, 0.50f,     0.0f,   12.0f, 0.55f,     0.06f, 12.0f, 0.40f },	// snow
-	{ { 0.80f, 0.83f, 0.90f }, { 0.80f, 0.83f, 0.88f }, 0.0006f,   0.0f,  1.0f,  140.0f, 0.0f, 0.05f,  0.004f,  300.0f, 0.40f,     0.0f,   14.0f, 0.45f,     0.06f, 12.0f, 0.40f },	// blizzard
-	{ { 0.92f, 0.86f, 0.76f }, { 0.78f, 0.67f, 0.50f }, 0.0007f,   0.0f,  0.0f,   60.0f, 0.0f, 0.55f,  0.003f,  260.0f, 0.45f,     0.022f, 12.0f, 0.45f,     0.0f,  12.0f, 0.40f },	// dust haze (desert): dust clouds, dust low on the ground
+	//  tint                      fog colour                 density    rain   snow   wind  storm  sun     bank (density top cover)   ground (density depth cover)   still (density depth cover)   lying
+	{ { 1.00f, 1.00f, 1.00f }, { 0.70f, 0.72f, 0.75f }, 0.0f,      0.0f,  0.0f,    0.0f, 0.0f, 1.00f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.0f,  12.0f, 0.40f, 0.0f },	// clear
+	{ { 0.84f, 0.85f, 0.89f }, { 0.62f, 0.64f, 0.68f }, 0.00012f,  0.0f,  0.0f,   20.0f, 0.0f, 0.40f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.0f,  12.0f, 0.40f, 0.0f },	// cloudy
+	{ { 0.68f, 0.70f, 0.76f }, { 0.50f, 0.53f, 0.58f }, 0.00028f,  0.6f,  0.0f,   40.0f, 0.0f, 0.12f,  0.0012f, 170.0f, 0.55f,     0.012f, 10.0f, 0.50f,     0.0f,  12.0f, 0.40f, 0.0f },	// rain: mist
+	{ { 0.50f, 0.52f, 0.60f }, { 0.34f, 0.36f, 0.42f }, 0.00042f,  1.0f,  0.0f,  170.0f, 1.0f, 0.00f,  0.0015f, 220.0f, 0.52f,     0.010f, 10.0f, 0.52f,     0.0f,  12.0f, 0.40f, 0.0f },	// storm
+	{ { 0.88f, 0.89f, 0.91f }, { 0.74f, 0.76f, 0.78f }, 0.00055f,  0.0f,  0.0f,    0.0f, 0.0f, 0.35f,  0.0045f, 240.0f, 0.42f,     0.035f, 16.0f, 0.42f,     0.0f,  12.0f, 0.40f, 0.0f },	// fog
+	{ { 0.92f, 0.94f, 1.00f }, { 0.82f, 0.85f, 0.90f }, 0.00038f,  0.0f,  0.7f,   25.0f, 0.0f, 0.30f,  0.0015f, 200.0f, 0.50f,     0.0f,   12.0f, 0.55f,     0.015f, 12.0f, 0.40f, 1.0f },	// snow
+	{ { 0.80f, 0.83f, 0.90f }, { 0.80f, 0.83f, 0.88f }, 0.0006f,   0.0f,  1.0f,  140.0f, 0.0f, 0.05f,  0.004f,  300.0f, 0.40f,     0.0f,   14.0f, 0.45f,     0.03f, 12.0f, 0.40f, 1.0f },	// blizzard
+	{ { 0.92f, 0.86f, 0.76f }, { 0.78f, 0.67f, 0.50f }, 0.0007f,   0.0f,  0.0f,   60.0f, 0.0f, 0.55f,  0.003f,  260.0f, 0.45f,     0.022f, 12.0f, 0.45f,     0.0f,  12.0f, 0.40f, 0.0f },	// dust haze (desert): dust clouds, dust low on the ground
 };
 // how big the fog's shapes are (world units across one tile of its noise): ground
 // fog in big patches a few hundred units across, the still fog in small ones
@@ -374,6 +376,7 @@ void PtWeather_Frame( BOOL bIntro )
 		Ease( s_Cur.Still, t.Still, k );
 		Ease( s_Cur.StillDepth, t.StillDepth, k );
 		Ease( s_Cur.StillCover, t.StillCover, k );
+		Ease( s_Cur.Lying, t.Lying, k );
 	}
 	SunAndMoon();
 
@@ -661,7 +664,7 @@ void PtWeather_WorldBegin( BOOL bIntro, double camX, double camY, double camZ, s
 	}
 	if ( !s_Allowed ) { PtGfx_WeatherVolume( NULL ); return; }
 #endif
-	if ( ( s_Cur.Bank<1e-5f && s_Cur.Ground<1e-4f && s_Cur.Still<1e-4f ) || ( !ground0 && !ground1 ) || ( !bIntro && Indoors() ) ) {
+	if ( ( s_Cur.Bank<1e-5f && s_Cur.Ground<1e-4f && s_Cur.Still<1e-4f && s_Cur.Lying<1e-3f ) || ( !ground0 && !ground1 ) || ( !bIntro && Indoors() ) ) {
 		PtGfx_WeatherVolume( NULL );
 		return;
 	}
@@ -680,6 +683,7 @@ void PtWeather_WorldBegin( BOOL bIntro, double camX, double camY, double camZ, s
 	v.Bank[0] = s_Cur.Bank; v.Bank[1] = s_Cur.BankTop; v.Bank[2] = s_Cur.BankCover; v.Bank[3] = WX_BANK_TILE;
 	v.Ground[0] = s_Cur.Ground; v.Ground[1] = s_Cur.GroundDepth; v.Ground[2] = s_Cur.GroundCover; v.Ground[3] = WX_GROUND_TILE;
 	v.Still[0] = s_Cur.Still; v.Still[1] = s_Cur.StillDepth; v.Still[2] = s_Cur.StillCover; v.Still[3] = WX_STILL_TILE;
+	v.Lying = s_Cur.Lying;
 	for ( int i=0; i<2; i++ ) { v.BankOfs[i] = s_BankOfs[i]; v.Bank2Ofs[i] = s_Bank2Ofs[i]; v.GroundOfs[i] = s_GroundOfs[i]; }
 	// ground fog a little lighter than the air above it (the world's fog colour already
 	// follows the day and lightning)
