@@ -124,6 +124,24 @@ static int ChangingKind()
 	return WX_FOG;
 }
 
+// How hard it snows (the Snow weather, picked by the server or in the settings): each snowy period (8 game hours)
+// is light, medium or high snow (a third each), picked by a hash of the period, and it
+// eases a little heavier and lighter within it. The fog thins with lighter snow.
+// The amount is flakes x 15000 (ptgfx DrawFall).
+#define WX_SNOW_LIGHT	0.20f
+#define WX_SNOW_MEDIUM	0.40f
+#define WX_SNOW_HIGH	0.70f
+static void SnowFallAmount( WxLook &t )
+{
+	DWORD h = ( dwGameWorldTime/480 )*2246822519u + 0x5EED;
+	h ^= h>>15; h *= 2654435761u; h ^= h>>13;
+	int level = (int)( ( h>>7 )%3 );
+	static const float s_Amount[3] = { WX_SNOW_LIGHT, WX_SNOW_MEDIUM, WX_SNOW_HIGH };
+	static const float s_Fog[3] = { 0.7f, 0.85f, 1.0f };
+	t.Snow = s_Amount[level]*( 0.85f + 0.15f*sinf( (float)( s_Time*0.045 ) + ( h&255 )*0.0245f ) );
+	t.Density *= s_Fog[level];
+}
+
 static BOOL Indoors()
 {
 	if ( !lpCurPlayer || lpCurPlayer->OnStageField<0 ) return TRUE;
@@ -364,7 +382,8 @@ void PtWeather_Frame( BOOL bIntro )
 	// ease towards the weather picked: slowly as it changes by itself, quickly when
 	// picked in the settings; at once when going indoors
 	int kind = PickKind( bIntro );
-	const WxLook &t = s_Looks[kind];
+	WxLook t = s_Looks[kind];
+	if ( kind==WX_SNOW ) SnowFallAmount( t );
 	if ( kind==WX_CLEAR && !bIntro && Indoors() ) s_Cur = t;
 	else {
 		float k = s_Dt/( PtWeather_Setting==0 ? 25.0f : 3.0f );
