@@ -1976,6 +1976,14 @@ int rsRECORD_DBASE::ResotrRecordData( smCHAR_INFO *lpCharInfo , sITEM *lpItems ,
 		}
 	}
 
+	// the helper NPCs' beginner blessing (written by the server)
+	PrimeItem_Time = TransRecordData.GameSaveInfo.dwBeginnerBuff_Time ? TransRecordData.GameSaveInfo.dwBeginnerBuff_Time-GetPlayTime_T() : 0;
+	if ( PrimeItem_Time>0 )
+		sinBeginnerBuff_Set( PrimeItem_Time , TransRecordData.GameSaveInfo.dwBeginnerBuff_Info ,
+			TransRecordData.GameSaveInfo.dwBeginnerBuff_HpMp , TransRecordData.GameSaveInfo.dwBeginnerBuff_Absorb );
+	else
+		sinBeginnerBuff_Set( 0 , 0 , 0 , 0 );
+
 	if ( TransRecordData.GameSaveInfo.dwTime_PrimeItem_VampCuspid ) {
 		PrimeItem_Time = TransRecordData.GameSaveInfo.dwTime_PrimeItem_VampCuspid-GetPlayTime_T();
 		if ( PrimeItem_Time>0 ){
@@ -4251,6 +4259,21 @@ int rsLoadServerForce( rsPLAYINFO *lpPlayInfo , sGAME_SAVE_INFO *lpGameSaveInfo 
 		lpPlayInfo->dwPrimeItem_PackageCode = lpGameSaveInfo->dwPrimeItem_PackageCode;		//패키지 저장 복구
 	}
 
+	// the helper NPCs' beginner buff: the day count always, the buff while it lasts
+	lpPlayInfo->dwBeginnerBuff_Day = lpGameSaveInfo->dwBeginnerBuff_Day;
+	if ( lpGameSaveInfo->dwBeginnerBuff_Time>(DWORD)tServerTime ) {
+		lpPlayInfo->dwBeginnerBuff_Time   = lpGameSaveInfo->dwBeginnerBuff_Time;
+		lpPlayInfo->dwBeginnerBuff_Info   = lpGameSaveInfo->dwBeginnerBuff_Info;
+		lpPlayInfo->dwBeginnerBuff_HpMp   = lpGameSaveInfo->dwBeginnerBuff_HpMp;
+		lpPlayInfo->dwBeginnerBuff_Absorb = lpGameSaveInfo->dwBeginnerBuff_Absorb;
+	}
+	else {
+		lpPlayInfo->dwBeginnerBuff_Time   = 0;
+		lpPlayInfo->dwBeginnerBuff_Info   = 0;
+		lpPlayInfo->dwBeginnerBuff_HpMp   = 0;
+		lpPlayInfo->dwBeginnerBuff_Absorb = 0;
+	}
+
 	if ( lpGameSaveInfo->dwTime_PrimeItem_VampCuspid>(DWORD)tServerTime )
 		lpPlayInfo->dwTime_PrimeItem_VampCuspid = lpGameSaveInfo->dwTime_PrimeItem_VampCuspid;
 	else
@@ -4412,6 +4435,21 @@ int rsSaveServerForce( rsPLAYINFO *lpPlayInfo , sGAME_SAVE_INFO *lpGameSaveInfo 
 
 	if ( lpPlayInfo->dwTime_PrimeItem_X2 || lpGameSaveInfo->dwTime_PrimeItem_ExpUp ) {
 		lpGameSaveInfo->dwPrimeItem_PackageCode = lpPlayInfo->dwPrimeItem_PackageCode;		//패키지 저장
+	}
+
+	// the helper NPCs' beginner buff (the client's copy is never trusted)
+	lpGameSaveInfo->dwBeginnerBuff_Day = lpPlayInfo->dwBeginnerBuff_Day;
+	if ( lpPlayInfo->dwBeginnerBuff_Time>(DWORD)tServerTime ) {
+		lpGameSaveInfo->dwBeginnerBuff_Time   = lpPlayInfo->dwBeginnerBuff_Time;
+		lpGameSaveInfo->dwBeginnerBuff_Info   = lpPlayInfo->dwBeginnerBuff_Info;
+		lpGameSaveInfo->dwBeginnerBuff_HpMp   = lpPlayInfo->dwBeginnerBuff_HpMp;
+		lpGameSaveInfo->dwBeginnerBuff_Absorb = lpPlayInfo->dwBeginnerBuff_Absorb;
+	}
+	else {
+		lpGameSaveInfo->dwBeginnerBuff_Time   = 0;
+		lpGameSaveInfo->dwBeginnerBuff_Info   = 0;
+		lpGameSaveInfo->dwBeginnerBuff_HpMp   = 0;
+		lpGameSaveInfo->dwBeginnerBuff_Absorb = 0;
 	}
 
 	if ( lpPlayInfo->dwTime_PrimeItem_VampCuspid>(DWORD)tServerTime )

@@ -256,6 +256,12 @@ extern int Server_SqlReady;
 
 extern time_t		tServerTime;
 
+// the helper NPCs' beginner buff (OnSever.cpp)
+int rsBeginnerBuff_ExpUp( rsPLAYINFO *lpPlayInfo );
+int rsBeginnerBuff_DropUp( rsPLAYINFO *lpPlayInfo );
+int rsBeginnerBuff_Send( rsPLAYINFO *lpPlayInfo );
+int rsBeginnerBuff_Npc( rsPLAYINFO *lpPlayInfo , smCHAR *lpChar );
+
 extern DWORD		dwBabelPlayTime;			//거대몬스터 바벨 유지시간
 extern int			BabelPlayField;				//거대몬스터 바벨 필드
 

@@ -2597,6 +2597,13 @@ int rsTRANS_SERVER::RecvMessage( smTHREADSOCK *pData )
 			PtChristmas = lpTransCommand->WParam ? 1 : 0;
 			break;
 
+		case smTRANSCODE_BEGINNER_BUFF:
+			// a helper NPC's daily blessing (HaPremiumItem.cpp)
+			lpTransCommand = (smTRANS_COMMAND *)pData->Buff;
+			sinBeginnerBuff_Set( lpTransCommand->WParam , (DWORD)lpTransCommand->LParam ,
+				(DWORD)lpTransCommand->SParam , (DWORD)lpTransCommand->EParam );
+			break;
+
 		case smTRANSCODE_GM_DECKOUT:
 			// GM /DeckMeOut!: empty the slots its items go into
 			lpTransCommand = (smTRANS_COMMAND *)pData->Buff;

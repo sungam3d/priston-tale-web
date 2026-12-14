@@ -486,6 +486,10 @@ if ( lpPlayInfo->AdminMode>2 )
 								return TRUE;
 						}
 
+						// the helper NPCs' daily beginner blessing (they do nothing else)
+						if ( rsBeginnerBuff_Npc( lpPlayInfo , lpChar )==TRUE )
+							return TRUE;
+
 						if ( lpChar->szChatMessage[0] && (!lpChar->smMonsterInfo.EventNPC || lpChar->smMonsterInfo.EventNPC==5) ) {
 							//응답 메세지 보냄
 							if ( lpChar->smMonsterInfo.NpcMsgCount>1 ) {

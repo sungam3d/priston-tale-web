@@ -5560,6 +5560,13 @@ int cINVENTORY::SetItemToChar(int CheckHackFlag)
 		sinfRegenStamina += sinSetParts[s].Regen;
 	}
 
+	// the helper NPCs' beginner blessing (HaPremiumItem.cpp; the server gives the EXP)
+	if ( sinBeginnerBuff_On() ) {
+		sinfIncreLife += (float)sinBeginnerBuff.HP;
+		sinfIncreMana += (float)sinBeginnerBuff.MP;
+		sinAbsorption += (float)sinBeginnerBuff.Absorb;
+	}
+
 	float TempSkillData=0;
 	float TempDamage[2]={0,0};
 	int   TempAttack_Rating=0;

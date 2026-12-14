@@ -24,14 +24,29 @@ namespace nsPremiumItem{
 		HELP_PET_MUTE  = 11, // 박재원 - 빌링 도우미 펫 추가
 		VAMPIRIC_CUS_EX   = 12,	 // 장별 - 뱀피릭 커스핏 EX
 		STAMINA_REDUCE_P  = 13, // 박재원 - 근력 리듀스 포션
+		BEGINNER_BUFF     = 14, // the helper NPCs' daily blessing (icon grow-1/2/3 by helper)
 		//추후추가
 
 	};
 }
-using namespace nsPremiumItem;	
+using namespace nsPremiumItem;
+
+// The helper NPCs' beginner blessing, as the server gave it (smTRANSCODE_BEGINNER_BUFF, and
+// sGAME_SAVE_INFO dwBeginnerBuff_* at login). HP / MP / absorption go in SetItemToChar.
+struct sBEGINNER_BUFF {
+	int		Active;
+	DWORD	dwEndTime;				// GetPlayTime_T()
+	int		Helper, Tier;			// 1 Pria, 2 Stonia, 3 Tairee; 1 kind, 2 grand, 3 divine
+	int		Exp, Drop, HP, MP, Absorb;	// EXP % and drop rate % (the server gives both)
+	int		Minutes;				// full length
+};
+extern sBEGINNER_BUFF sinBeginnerBuff;
+void sinBeginnerBuff_Set( int Secs , DWORD Info , DWORD HpMp , DWORD Absorb );
+int  sinBeginnerBuff_On();
 
 										// pluto 펫(해외)
-#define		SINUPKEEPITEM_MAX       13	// pluto 마나 리듀스 포션 마이트 오브 아웰 추가 // 박재원 - 빌링 도우미 펫 추가 8 -> 11 // 장별 - 뱀피릭 커스핏 EX 11 -> 12 
+#define		SINUPKEEPITEM_MAX       14	// + the beginner blessing
+// pluto 마나 리듀스 포션 마이트 오브 아웰 추가 // 박재원 - 빌링 도우미 펫 추가 8 -> 11 // 장별 - 뱀피릭 커스핏 EX 11 -> 12 
                                         // 박재원 - 근력 리듀스 포션 12 -> 13
 /*----------------------------------------------------------------------------*
 * Desc: CONST  형 시간타임 DWORD 형태를 띤다.		
@@ -87,6 +102,8 @@ public:
 	bool                  UseClickPremiumItemFlag;                     //프리미엄 아이템 사용시 모션이 멈추어야하는것체크  
 	int                   Using_ItemKind;
 	int                   UpKeepItemTGAImage[SINUPKEEPITEM_MAX];       //사용돼는 이미지
+	int                   BeginnerBuffImage[3];						   // grow-1/2/3.tga: Pria, Stonia, Tairee
+	LPDIRECTDRAWSURFACE4  lpBeginnerBuffBack[3];
 	bool                  haItemUseDelayFlag;
 	int					  Using_SelectInvenItemIndex;				  // 박재원 - 이동 상점 아이템(인벤에서 선택된 아이템 인덱스를 가진다.)
 

@@ -508,6 +508,10 @@
 // server -> client at login, before the character list: the server's seasonal events.
 // WParam = 1 Christmas (*ENABLE_CHRISTMAS: Christmas maps of Ricarten and Pillai, snow there)
 #define smTRANSCODE_PT_EVENTS		0x50326013
+// server -> client: the helper NPCs' beginner buff (rsBeginnerBuff_*, OnSever.cpp).
+// WParam = seconds left (0 = none), LParam = helper | tier<<8 | exp %<<16 | drop rate %<<24,
+// SParam = HP | MP<<16, EParam = absorption | full length in minutes<<16
+#define smTRANSCODE_BEGINNER_BUFF	0x50326014
 
 
 #define TRANS_BUFF_SIZE		4096
@@ -1588,6 +1592,13 @@ public:
 	DWORD	dwTime_PrimeItem_HelpPet;	// 박재원 - 빌링 도우미 펫 추가
 	DWORD	dwTime_PrimeItem_VampCuspid_EX;	// 장별 - 뱀피릭 커스핏 EX
 	DWORD	dwTime_PrimeItem_StaminaReduce;	// 박재원 - 근력 리듀스 포션
+
+	// Beginner support buff from the helper NPCs (as sGAME_SAVE_INFO dwBeginnerBuff_*)
+	DWORD	dwBeginnerBuff_Time;
+	DWORD	dwBeginnerBuff_Info;
+	DWORD	dwBeginnerBuff_HpMp;
+	DWORD	dwBeginnerBuff_Absorb;
+	DWORD	dwBeginnerBuff_Day;
 
 	//pC방 펫
 	DWORD	dwPCBang_Pet_AttackTime;	//PC방 펫 공격타임

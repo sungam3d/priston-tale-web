@@ -551,6 +551,8 @@ int rsPLAYINFO::GetPartyExp( smCHAR *lpChar , rsPLAYINFO *lpPlayInfo )
 					ExpUp += 20;
 				}
 
+				ExpUp += rsBeginnerBuff_ExpUp( lpPartyPlayers[cnt] );		// the helper NPCs' blessing
+
 				//시간별 경험치 분배 ( 베트남 )
 				if ( rsServerConfig.ExpGameTimeMode ) {
 					smTransCommand.WParam = (smTransCommand.WParam*rsGetExp_GameTime( lpPartyPlayers[cnt] ))/100;

@@ -133,7 +133,18 @@ void cHaPremiumItem::init()
 	lpUpKeepItemBackImage[10]  = LoadDibSurfaceOffscreen( "image\\Sinimage\\Premium\\M_Phoenix_back.BMP" );	// 박재원 - 빌링 도우미 펫 추가
 	lpUpKeepItemBackImage[11]  = LoadDibSurfaceOffscreen( "image\\Sinimage\\Premium\\Vampiric_back_EX.bmp" ); // 장별 - 뱀피릭 커스핏 EX
 	lpUpKeepItemBackImage[12]  = LoadDibSurfaceOffscreen( "image\\Sinimage\\Premium\\S_Reduce_back.bmp" );	// 박재원 - 근력 리듀스 포션
-	
+
+	// the helper NPCs' beginner blessing: one icon per helper (sinBeginnerBuff_Set picks it)
+	for ( int g = 0; g < 3; g++ ) {
+		char szImg[96];
+		wsprintf( szImg , "image\\Sinimage\\Premium\\grow-%d.tga" , g+1 );
+		BeginnerBuffImage[g] = CreateTextureMaterial( szImg ,0 ,0 ,0 ,0 , SMMAT_BLEND_ALPHA );
+		wsprintf( szImg , "image\\Sinimage\\Premium\\grow-%d_back.bmp" , g+1 );
+		lpBeginnerBuffBack[g] = LoadDibSurfaceOffscreen( szImg );
+	}
+	UpKeepItemTGAImage[BEGINNER_BUFF-1]    = BeginnerBuffImage[0];
+	lpUpKeepItemBackImage[BEGINNER_BUFF-1] = lpBeginnerBuffBack[0];
+
 	haItemUseDelayFlag = false;
 }
 /*----------------------------------------------------------------------------*
@@ -141,7 +152,8 @@ void cHaPremiumItem::init()
 *-----------------------------------------------------------------------------*/
 //왼쪽에 찍일 포지션 좌표값
 int ItemUseLeftPosi[SINUPKEEPITEM_MAX][2]={				// pluto 마나 리듀스 포션 마이트 오브 아웰 버프 찍힐 위치
-	{8,80},{8,116},{8,152},{8,188},{8,224},{8,260},{8,296}, {8, 332}  // 박재원 - 빌링 도우미 펫 추가후 버프 위치 하나 더 추가함. // 장별 - 뱀피릭 커스핏 EX
+	{8,80},{8,116},{8,152},{8,188},{8,224},{8,260},{8,296}, {8, 332},  // 박재원 - 빌링 도우미 펫 추가후 버프 위치 하나 더 추가함. // 장별 - 뱀피릭 커스핏 EX
+	{8,368},{8,404},{8,440},{8,476},{8,512},{8,548}	// one place for every kind (the rest were 0,0)
 };																	  // 박재원 - 근력 리듀스 포션 추가
 DWORD dwDelayTime = 0; 
 void cHaPremiumItem::Main()
@@ -156,8 +168,14 @@ void cHaPremiumItem::Main()
 	}
 
 
+	// the beginner blessing ran out: its HP / MP / absorption go
+	if ( sinBeginnerBuff.Active && GetPlayTime_T()>=sinBeginnerBuff.dwEndTime ) {
+		sinBeginnerBuff.Active = 0;
+		cInvenTory.SetItemToChar();
+	}
+
 	//유지형으로 사용돼는 아이콘의 위치정보
-	int i,cnt=0;	
+	int i,cnt=0;
 	UseClickPremiumItemFlag = false;
 	for( i = 0 ; i < SINUPKEEPITEM_MAX ; i++ ){
 		////시간 체크
@@ -242,10 +260,16 @@ void cHaPremiumItem::Main()
 							UpKeepItem[i].IconTime[0] = NowTime;
 						}
 						break;
-					case nsPremiumItem::STAMINA_REDUCE_P:  // 박재원 - 근력 리듀스 포션 
+					case nsPremiumItem::STAMINA_REDUCE_P:  // 박재원 - 근력 리듀스 포션
 						if( m_StaminaReducePotiontime > 0){
 							UpKeepItem[i].IconTime[0] = NowTime;
-						}						
+						}
+						break;
+					case nsPremiumItem::BEGINNER_BUFF:		// the helper NPCs' blessing
+						if( sinBeginnerBuff.Active )
+							UpKeepItem[i].IconTime[0] = NowTime;
+						else
+							UpKeepItem[i].IconTime[0] = UpKeepItem[i].IconTime[1];	// ended: hide
 						break;
 				}
 			}
@@ -335,7 +359,10 @@ void cHaPremiumItem::DrawUp()
 			dsDrawTexImage( UpKeepItemTGAImage[UpKeepItem[i].TGAImageNumber-1] ,UpKeepItem[i].PosiX,UpKeepItem[i].PosiY, 32, 32 , UpKeepItem[i].Alpha );  //좌측 
 			
 			if(UpKeepItem[i].Infoflag == true){
-				InfoBox(UpKeepItem[i].PosiX+30,UpKeepItem[i].PosiY,10,6);
+				if ( UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF )
+					InfoBox(UpKeepItem[i].PosiX+30,UpKeepItem[i].PosiY,14,10);	// name + 6 lines
+				else
+					InfoBox(UpKeepItem[i].PosiX+30,UpKeepItem[i].PosiY,10,6);
 			}
 			//BackBoxImage
 			int    MinLen = 0;  //현재 찍어줄 백 이미지 계산
@@ -562,6 +589,16 @@ void cHaPremiumItem::DrawUp()
 						chaPremiumitem.m_StaminaReducePotiontime = 0;
 						chaPremiumitem.m_StaminaReducePotionValue = 0;
 						chaPremiumitem.SetStaminaReducePotionTime(chaPremiumitem.m_StaminaReducePotiontime);
+					}
+					break;
+
+				case nsPremiumItem::BEGINNER_BUFF:		// the helper NPCs' blessing: its own length
+					{
+						DWORD dwFull = (DWORD)( sinBeginnerBuff.Minutes>0 ? sinBeginnerBuff.Minutes : 60 )*60;
+						if ( dwCurrentTime>dwFull ) dwCurrentTime = dwFull;
+						MinLen = 32-(int)( dwCurrentTime/(dwFull/32) );
+						if ( MinLen<0 ) MinLen = 0;
+						if ( MinLen>32 ) MinLen = 32;
 					}
 					break;
 			}
@@ -1451,7 +1488,7 @@ int cHaPremiumItem::CheckUpKeepItem()
 {
 	int i;
 	//아이템체크
-	for( i = 0 ; i < SINUPKEEPITEM_MAX ; i++ ){
+	for( i = 0 ; i < SINUPKEEPITEM_MAX-1 ; i++ ){		// (i+1 stays in the array)
 		if(UpKeepItem[i].Visible == false){
 			if(UpKeepItem[i+1].Visible == true){
 				memcpy(&UpKeepItem[i],&UpKeepItem[i+1],sizeof(sUpKeepItem));
@@ -1616,7 +1653,26 @@ int cHaPremiumItem::DrawText()
 			if(UpKeepItem[i].Infoflag == true){
 				dsTextLineOut(hdc,UpKeepItem[i].PosiX+50,UpKeepItem[i].PosiY+20,UpKeepItem[i].Id,strlen(UpKeepItem[i].Id));
 				SelectObject( hdc, sinFont);
-				SetTextColor( hdc, RGB(50,250,50) ); 
+				SetTextColor( hdc, RGB(50,250,50) );
+				if ( UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF ) {
+					// the helper NPCs' blessing: EXP, HP, MP, absorption, time left
+					int x = UpKeepItem[i].PosiX+50, y = UpKeepItem[i].PosiY+20;
+					wsprintf( strBuff , "%d%% EXP Boost" , sinBeginnerBuff.Exp );
+					dsTextLineOut( hdc , x , y+18 , strBuff , strlen(strBuff) );
+					wsprintf( strBuff , "HP : %d Increase" , sinBeginnerBuff.HP );
+					dsTextLineOut( hdc , x , y+34 , strBuff , strlen(strBuff) );
+					wsprintf( strBuff , "MP : %d Increase" , sinBeginnerBuff.MP );
+					dsTextLineOut( hdc , x , y+50 , strBuff , strlen(strBuff) );
+					wsprintf( strBuff , "Absorption : %d Increase" , sinBeginnerBuff.Absorb );
+					dsTextLineOut( hdc , x , y+66 , strBuff , strlen(strBuff) );
+					wsprintf( strBuff , "Drop Rate : %d%% Increase" , sinBeginnerBuff.Drop );
+					dsTextLineOut( hdc , x , y+82 , strBuff , strlen(strBuff) );
+					wsprintf( strBuff , "Remaining Time : %dMin" , (int)((UpKeepItem[i].IconTime[1]-UpKeepItem[i].IconTime[0])/60) );
+					dsTextLineOut( hdc , x , y+98 , strBuff , strlen(strBuff) );
+					SelectObject( hdc, sinBoldFont);
+					SetTextColor( hdc, RGB(255,255,255) );
+					continue;
+				}
 				switch(UpKeepItem[i].TGAImageNumber){
 					case nsPremiumItem::THIRD_EYES:   ///써드 아이즈
 						wsprintf(strBuff,UpKeepItemDoc[1],UpKeepItem[i].Per,"%");						
@@ -1861,4 +1917,62 @@ int cHaPremiumItem::UseMoveShop()
 	}
 
 	return TRUE;
+}
+
+/*----------------------------------------------------------------------------*
+*	The helper NPCs' beginner blessing (the server: rsBeginnerBuff_*, OnSever.cpp).
+*	Secs = seconds left (0 ends it), Info = helper | tier<<8 | exp %<<16 | drop rate %<<24,
+*	HpMp = HP | MP<<16, Absorb = absorption | full length in minutes<<16.
+*-----------------------------------------------------------------------------*/
+sBEGINNER_BUFF sinBeginnerBuff = { 0 };
+
+int sinBeginnerBuff_On()
+{
+	return sinBeginnerBuff.Active && GetPlayTime_T()<sinBeginnerBuff.dwEndTime;
+}
+
+void sinBeginnerBuff_Set( int Secs , DWORD Info , DWORD HpMp , DWORD Absorb )
+{
+	static const char *szHelper[4] = { "", "Pria", "Stonia", "Tairee" };
+	static const char *szTier[4]   = { "", "kind", "grand", "divine" };
+	int i;
+
+	// the old icon goes
+	for ( i = 0; i < SINUPKEEPITEM_MAX; i++ ) {
+		if ( chaPremiumitem.UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF ) {
+			chaPremiumitem.UpKeepItem[i].Visible = false;
+			chaPremiumitem.UpKeepItem[i].TGAImageNumber = 0;
+		}
+	}
+
+	int Helper = Info&0xFF, Tier = (Info>>8)&0xFF;
+	if ( Secs<=0 || Helper<1 || Helper>3 || Tier<1 || Tier>3 ) {
+		int was = sinBeginnerBuff.Active;
+		memset( &sinBeginnerBuff , 0 , sizeof(sinBeginnerBuff) );
+		if ( was ) cInvenTory.SetItemToChar();
+		return;
+	}
+
+	sinBeginnerBuff.Helper  = Helper;
+	sinBeginnerBuff.Tier    = Tier;
+	sinBeginnerBuff.Exp     = (Info>>16)&0xFF;
+	sinBeginnerBuff.Drop    = (Info>>24)&0xFF;
+	sinBeginnerBuff.HP      = HpMp&0xFFFF;
+	sinBeginnerBuff.MP      = (HpMp>>16)&0xFFFF;
+	sinBeginnerBuff.Absorb  = Absorb&0xFFFF;
+	sinBeginnerBuff.Minutes = (Absorb>>16)&0xFFFF;
+	sinBeginnerBuff.dwEndTime = GetPlayTime_T()+Secs;
+	sinBeginnerBuff.Active  = 1;
+
+	if ( chaPremiumitem.BeginnerBuffImage[Helper-1] ) {
+		chaPremiumitem.UpKeepItemTGAImage[BEGINNER_BUFF-1]    = chaPremiumitem.BeginnerBuffImage[Helper-1];
+		chaPremiumitem.lpUpKeepItemBackImage[BEGINNER_BUFF-1] = chaPremiumitem.lpBeginnerBuffBack[Helper-1];
+	}
+
+	char szName[32];
+	wsprintf( szName , "%s's %s blessing" , szHelper[Helper] , szTier[Tier] );
+	chaPremiumitem.SetUpKeepItem( nsPremiumItem::BEGINNER_BUFF , (DWORD)Secs , true , szName , sinBeginnerBuff.Exp );
+	haCastleSkillUseFlag = 0;		// (SetUpKeepItem's flag for items used from the bag)
+
+	cInvenTory.SetItemToChar();
 }

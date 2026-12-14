@@ -138,7 +138,15 @@ struct	sGAME_SAVE_INFO {
 
 	RECORD_SKILL5	Skill5Info;		// the tier 5 skills (taken from dwTemp2: 34 -> 30)
 
-	DWORD	dwTemp2[30];			//예비 버퍼 //	dwTemp2[38] -> dwTemp2[35] // 박재원 - 부스터 아이템(생명력, 기력, 근력) // 장별 - 스킬 딜레이 35->34
+	// Beginner support buff from the helper NPCs (taken from dwTemp2: 30 -> 25). Written by
+	// the server (rsSaveServerForce), read by the client at login.
+	DWORD	dwBeginnerBuff_Time;	// ends at (time_t), 0 = none
+	DWORD	dwBeginnerBuff_Info;	// helper (1 Pria, 2 Stonia, 3 Tairee) | tier<<8 (1 kind, 2 grand, 3 divine) | exp %<<16 | drop rate %<<24
+	DWORD	dwBeginnerBuff_HpMp;	// HP | MP<<16
+	DWORD	dwBeginnerBuff_Absorb;	// absorption | full length in minutes<<16
+	DWORD	dwBeginnerBuff_Day;		// local day of the last blessing (days since 1970) | days in a row<<24
+
+	DWORD	dwTemp2[25];			//예비 버퍼 //	dwTemp2[38] -> dwTemp2[35] // 박재원 - 부스터 아이템(생명력, 기력, 근력) // 장별 - 스킬 딜레이 35->34
 	//DWORD	dwTemp[(121-17)];				//예비 버퍼
 	// 장별 - 예비버퍼
 	//DWORD	dwTemp3[2096];

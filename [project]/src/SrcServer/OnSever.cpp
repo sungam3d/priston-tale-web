@@ -9258,6 +9258,8 @@ int rsOpen_MonsterItemExp( smCHAR *lpChar , rsPLAYINFO *lprsPlayInfo  )
 		if ( lprsPlayInfo->Bl_RNo>0 )										//PC방인경우 추가 50%
 			FallRandom += 50;
 
+		FallRandom += rsBeginnerBuff_DropUp( lprsPlayInfo );				// the helper NPCs' blessing
+
 		if ( FallRandom && (rand()%100)<FallRandom )
 		{
 			FallItemMax++;
@@ -9483,6 +9485,8 @@ int rsOpen_MonsterItemExp( smCHAR *lpChar , rsPLAYINFO *lprsPlayInfo  )
 		{
 			ExpUp += 20;
 		}
+
+		ExpUp += rsBeginnerBuff_ExpUp( lprsPlayInfo );		// the helper NPCs' blessing
 
 		//시간별 경험치 분배 ( 베트남 )
 		if ( rsServerConfig.ExpGameTimeMode ) {
@@ -12001,6 +12005,12 @@ int AddNewPlayInfo( smWINSOCK *lpsmSock )
 	rsPlayInfo[cnt].dwTime_PrimeItem_PhenixPet = 0;			// pluto 펫(해외)
 	rsPlayInfo[cnt].dwTime_PrimeItem_HelpPet = 0;			// 박재원 - 빌링 도우미 펫 추가
 	rsPlayInfo[cnt].dwTime_PrimeItem_StaminaReduce = 0;		// 박재원 - 근력 리듀스 포션
+
+	rsPlayInfo[cnt].dwBeginnerBuff_Time = 0;				// the helper NPCs' beginner buff
+	rsPlayInfo[cnt].dwBeginnerBuff_Info = 0;
+	rsPlayInfo[cnt].dwBeginnerBuff_HpMp = 0;
+	rsPlayInfo[cnt].dwBeginnerBuff_Absorb = 0;
+	rsPlayInfo[cnt].dwBeginnerBuff_Day = 0;
 
 	rsPlayInfo[cnt].dwPrimeItem_PackageCode = 0;			//패키지아이템 종류
 
@@ -19034,6 +19044,168 @@ static int GmDeckOut( rsPLAYINFO *lpPlayInfo , int Aging )
 }
 
 /*----------------------------------------------------------------------------*
+*	Beginner support buff: the helper NPCs (Teacher01-03.npc, event code 121) bless a
+*	player once a day (the day turns at 00:00 server time). Days in a row make it longer:
+*	day 1 the kind blessing (60 min), day 2 the grand (120 min), day 3 on the divine
+*	(180 min); a missed day starts again at kind. The timer runs in real time, also
+*	offline, and the buff stays through death. Any helper gives the blessing of the
+*	player's level range, named after that range's helper (Pria 1-20, Stonia 21-40,
+*	Tairee 41-200). The pristonworld.com table stops at 60; 61-200 are extrapolated.
+*	EXP: here and in PartySever.cpp. Drop rate +30% (every blessing): the extra-item roll
+*	in rsOpen_MonsterItemExp. HP / MP / absorption: the client (sinBeginnerBuff).
+*-----------------------------------------------------------------------------*/
+#define BEGINNER_BUFF_EVENTCODE		121
+
+struct sBEGINNER_BUFF_RANGE {
+	int MinLevel, MaxLevel;
+	int Helper;					// 1 Pria, 2 Stonia, 3 Tairee
+	int HP[3], MP[3], Absorb[3];	// kind, grand, divine
+};
+static const sBEGINNER_BUFF_RANGE BeginnerBuffRanges[] = {
+	{   1,  20, 1, {  50,  60,  70 }, {  50,  60,  70 }, {  5,  7, 10 } },	// pristonworld.com (grand: between)
+	{  21,  40, 2, {  50,  60,  70 }, {  50,  60,  70 }, {  5,  7, 10 } },
+	{  41,  60, 3, { 100, 120, 140 }, { 100, 120, 140 }, { 10, 15, 20 } },
+	{  61,  80, 3, { 150, 180, 210 }, { 150, 180, 210 }, { 15, 22, 30 } },	// extrapolated
+	{  81, 100, 3, { 200, 240, 280 }, { 200, 240, 280 }, { 20, 30, 40 } },
+	{ 101, 150, 3, { 300, 360, 420 }, { 300, 360, 420 }, { 30, 45, 60 } },
+	{ 151, 200, 3, { 400, 480, 560 }, { 400, 480, 560 }, { 40, 60, 80 } },
+};
+#define BEGINNER_BUFF_RANGES	(int)(sizeof(BeginnerBuffRanges)/sizeof(BeginnerBuffRanges[0]))
+static const int BeginnerBuffExp[3]     = { 50, 75, 100 };	// EXP %
+static const int BeginnerBuffDrop       = 30;				// drop rate %, every blessing
+static const int BeginnerBuffMinutes[3] = { 60, 120, 180 };
+static const char *BeginnerBuffHelper[4] = { "", "Pria", "Stonia", "Tairee" };
+static const char *BeginnerBuffTier[3]   = { "kind", "grand", "divine" };
+
+// the server's local day, as days since 1970 (DST-safe: noon of that day / 86400)
+static DWORD rsBeginnerBuff_Today()
+{
+	time_t t = tServerTime;
+	struct tm lt = *localtime( &t );
+	lt.tm_hour = 12; lt.tm_min = 0; lt.tm_sec = 0; lt.tm_isdst = -1;
+	return (DWORD)( mktime( &lt )/86400 );
+}
+
+static const sBEGINNER_BUFF_RANGE *rsBeginnerBuff_Range( int Level )
+{
+	for ( int cnt=0; cnt<BEGINNER_BUFF_RANGES; cnt++ )
+		if ( Level>=BeginnerBuffRanges[cnt].MinLevel && Level<=BeginnerBuffRanges[cnt].MaxLevel ) return &BeginnerBuffRanges[cnt];
+	return NULL;
+}
+
+// EXP % while the buff lasts (rsOpen_MonsterItemExp, PartySever.cpp)
+int rsBeginnerBuff_ExpUp( rsPLAYINFO *lpPlayInfo )
+{
+	if ( !lpPlayInfo->dwBeginnerBuff_Time || lpPlayInfo->dwBeginnerBuff_Time<=(DWORD)tServerTime ) return 0;
+	return (lpPlayInfo->dwBeginnerBuff_Info>>16)&0xFF;
+}
+
+// drop rate % while the buff lasts: the chance of one more item, as Third Eyes (rsOpen_MonsterItemExp)
+int rsBeginnerBuff_DropUp( rsPLAYINFO *lpPlayInfo )
+{
+	if ( !lpPlayInfo->dwBeginnerBuff_Time || lpPlayInfo->dwBeginnerBuff_Time<=(DWORD)tServerTime ) return 0;
+	return (lpPlayInfo->dwBeginnerBuff_Info>>24)&0xFF;
+}
+
+// the buff to the client: at login (rsLoadServerForce's caller) and when it is given
+int rsBeginnerBuff_Send( rsPLAYINFO *lpPlayInfo )
+{
+	smTRANS_COMMAND smTransCommand;
+	if ( !lpPlayInfo->lpsmSock ) return FALSE;
+
+	smTransCommand.size = sizeof( smTRANS_COMMAND );
+	smTransCommand.code = smTRANSCODE_BEGINNER_BUFF;
+	if ( lpPlayInfo->dwBeginnerBuff_Time>(DWORD)tServerTime ) {
+		smTransCommand.WParam = lpPlayInfo->dwBeginnerBuff_Time-(DWORD)tServerTime;
+		smTransCommand.LParam = lpPlayInfo->dwBeginnerBuff_Info;
+		smTransCommand.SParam = lpPlayInfo->dwBeginnerBuff_HpMp;
+		smTransCommand.EParam = lpPlayInfo->dwBeginnerBuff_Absorb;
+	}
+	else {
+		smTransCommand.WParam = 0;
+		smTransCommand.LParam = 0;
+		smTransCommand.SParam = 0;
+		smTransCommand.EParam = 0;
+	}
+	lpPlayInfo->lpsmSock->Send( (char *)&smTransCommand , smTransCommand.size , TRUE );
+	return TRUE;
+}
+
+static void rsBeginnerBuff_Say( rsPLAYINFO *lpPlayInfo , smCHAR *lpNpc , const char *szMsg )
+{
+	TRANS_CHATMESSAGE TransChatMessage;
+	ZeroMemory( &TransChatMessage , sizeof(TransChatMessage) );
+	lstrcpyn( TransChatMessage.szMessage , szMsg , 200 );
+	TransChatMessage.code = smTRANSCODE_WHISPERMESSAGE;
+	TransChatMessage.size = 32+lstrlen(TransChatMessage.szMessage);
+	TransChatMessage.dwIP = 0;
+	TransChatMessage.dwObjectSerial = lpNpc ? lpNpc->dwObjectSerial : 0;
+	lpPlayInfo->lpsmSock->Send( (char *)&TransChatMessage , TransChatMessage.size , TRUE );
+}
+
+// a player clicked a helper NPC (Svr_Damge.cpp). TRUE = handled.
+int rsBeginnerBuff_Npc( rsPLAYINFO *lpPlayInfo , smCHAR *lpChar )
+{
+	char szMsg[256];
+	if ( lpChar->smMonsterInfo.EventCode!=BEGINNER_BUFF_EVENTCODE || !lpPlayInfo->lpsmSock ) return FALSE;
+
+	const sBEGINNER_BUFF_RANGE *lpRange = rsBeginnerBuff_Range( lpPlayInfo->smCharInfo.Level );
+	if ( !lpRange ) {
+		rsBeginnerBuff_Say( lpPlayInfo , lpChar , "You have grown strong, adventurer. You no longer need my blessing." );
+		return TRUE;
+	}
+
+	// every helper gives the blessing of the player's level range (named after its helper)
+	DWORD Today = rsBeginnerBuff_Today();
+	DWORD LastDay = lpPlayInfo->dwBeginnerBuff_Day&0xFFFFFF;
+	int   Streak  = (lpPlayInfo->dwBeginnerBuff_Day>>24)&0xFF;
+
+	if ( LastDay==Today ) {					// (GM /BeginnerBuff N lets a tester ask again)
+		rsBeginnerBuff_Say( lpPlayInfo , lpChar , "I have already blessed you today. Come back tomorrow!" );
+		return TRUE;
+	}
+
+	if ( LastDay+1==Today ) Streak++;
+	else Streak = 1;
+	if ( Streak<1 ) Streak = 1;
+	if ( Streak>3 ) Streak = 3;
+	int Tier = Streak-1;
+
+	lpPlayInfo->dwBeginnerBuff_Day    = Today|(Streak<<24);
+	lpPlayInfo->dwBeginnerBuff_Time   = (DWORD)tServerTime+BeginnerBuffMinutes[Tier]*60;
+	lpPlayInfo->dwBeginnerBuff_Info   = lpRange->Helper|((Tier+1)<<8)|(BeginnerBuffExp[Tier]<<16)|(BeginnerBuffDrop<<24);
+	lpPlayInfo->dwBeginnerBuff_HpMp   = lpRange->HP[Tier]|(lpRange->MP[Tier]<<16);
+	lpPlayInfo->dwBeginnerBuff_Absorb = lpRange->Absorb[Tier]|(BeginnerBuffMinutes[Tier]<<16);
+
+	rsBeginnerBuff_Send( lpPlayInfo );
+
+	wsprintf( szMsg , "%s's %s blessing is upon you for %d minutes. Visit me again tomorrow!" ,
+		BeginnerBuffHelper[lpRange->Helper] , BeginnerBuffTier[Tier] , BeginnerBuffMinutes[Tier] );
+	rsBeginnerBuff_Say( lpPlayInfo , lpChar , szMsg );
+	return TRUE;
+}
+
+// GM /BeginnerBuff [days] - set the days in a row (0-3) as of yesterday, so the next
+// helper visit gives that day's blessing (0 = start again: kind); "/BeginnerBuff off" ends the buff
+static int GmBeginnerBuff( rsPLAYINFO *lpPlayInfo , const char *szArg )
+{
+	char szMsg[128];
+	if ( lstrcmpiA( szArg , "off" )==0 ) {
+		lpPlayInfo->dwBeginnerBuff_Time = 0;
+		rsBeginnerBuff_Send( lpPlayInfo );
+		rsBeginnerBuff_Say( lpPlayInfo , NULL , "> Beginner buff ended" );
+		return TRUE;
+	}
+	int Days = szArg[0] ? atoi( szArg ) : 0;
+	if ( Days<0 ) Days = 0;
+	if ( Days>3 ) Days = 3;
+	lpPlayInfo->dwBeginnerBuff_Day = Days ? ((rsBeginnerBuff_Today()-1)|(Days<<24)) : 0;
+	wsprintf( szMsg , "> Beginner buff: %d day(s) in a row as of yesterday. Talk to a helper for the next one." , Days );
+	rsBeginnerBuff_Say( lpPlayInfo , NULL , szMsg );
+	return TRUE;
+}
+
+/*----------------------------------------------------------------------------*
 *	GM /set_effect N: the items one set effect needs (sinSetEffect.h), at their best
 *	and specialised for the player's class, into the bag. The weapon is the class's
 *	kind and casters get the robe. Keep in step with SetFamilyCodes, sinInvenTory.cpp.
@@ -20783,6 +20955,17 @@ int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 		lpBuff = szChatCommand + len;
 		lpBuff = rsGetWord( szCmdBuff , lpBuff );
 		GmSetEffect( lpPlayInfo , szCmdBuff[0] ? atoi(szCmdBuff) : 0 );
+		rsRecordAdminCommand( lpPlayInfo , szChatCommand , 1 );
+		return TRUE;
+	}
+
+	// GM: /BeginnerBuff [days|off] - test the helper NPCs' daily blessing (GmBeginnerBuff)
+	len = rsCompString( "/BeginnerBuff" , szChatCommand );
+	if ( len && lpPlayInfo->AdminMode && ( DebugServerMode || rsServerConfig.TestSeverMode || rsServerConfig.GmCheats || lpPlayInfo->AdminMode>=4 ) )
+	{
+		lpBuff = szChatCommand + len;
+		lpBuff = rsGetWord( szCmdBuff , lpBuff );
+		GmBeginnerBuff( lpPlayInfo , szCmdBuff );
 		rsRecordAdminCommand( lpPlayInfo , szChatCommand , 1 );
 		return TRUE;
 	}
