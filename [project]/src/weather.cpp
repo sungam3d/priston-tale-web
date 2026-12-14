@@ -46,12 +46,13 @@ extern void smRender_GetWeatherCamera( PtWeatherScene *s );		// smRend3d.cpp
 extern int DarkLevel;
 
 int PtWeather_Setting = 0;
+int PtWeather_NoFlakes = 0;
 
 #define WX_SND_RAIN		1		// wav\rain01.wav, looped
 #define WX_SND_THUNDER	2		// wav\thunder1.wav
 
-enum { WX_CLEAR = PTWX_CLEAR, WX_CLOUDY, WX_RAIN, WX_STORM, WX_FOG, WX_SNOW, WX_BLIZZARD, WX_DUST, WX_OLDSNOW, WX_KINDS };
-static const char *s_Names[WX_KINDS] = { "Clear", "Cloudy", "Rain", "Storm", "Fog", "Snow", "Blizzard", "Dust haze", "Clear (old snow)" };
+enum { WX_CLEAR = PTWX_CLEAR, WX_CLOUDY, WX_RAIN, WX_STORM, WX_FOG, WX_SNOW, WX_BLIZZARD, WX_DUST, WX_OLDSNOW, WX_SNOWCOVER, WX_KINDS };
+static const char *s_Names[WX_KINDS] = { "Clear", "Cloudy", "Rain", "Storm", "Fog", "Snow", "Blizzard", "Dust haze", "Melted snow", "Snow cover" };
 
 // What a kind of weather looks like. Fog density is per world unit (a character is
 // about 50 units tall; the default view reaches about 2400).
@@ -84,7 +85,8 @@ static const WxLook s_Looks[WX_KINDS] = {
 	{ { 0.92f, 0.94f, 1.00f }, { 0.82f, 0.85f, 0.90f }, 0.00038f,  0.0f,  0.7f,   25.0f, 0.0f, 0.30f,  0.0015f, 200.0f, 0.50f,     0.0f,   12.0f, 0.55f,     0.015f, 12.0f, 0.40f, 1.0f },	// snow
 	{ { 0.80f, 0.83f, 0.90f }, { 0.80f, 0.83f, 0.88f }, 0.0006f,   0.0f,  1.0f,  140.0f, 0.0f, 0.05f,  0.004f,  300.0f, 0.40f,     0.0f,   14.0f, 0.45f,     0.03f, 12.0f, 0.40f, 1.0f },	// blizzard
 	{ { 0.92f, 0.86f, 0.76f }, { 0.78f, 0.67f, 0.50f }, 0.0007f,   0.0f,  0.0f,   60.0f, 0.0f, 0.55f,  0.003f,  260.0f, 0.45f,     0.022f, 12.0f, 0.45f,     0.0f,  12.0f, 0.40f, 0.0f },	// dust haze (desert): dust clouds, dust low on the ground
-	{ { 1.00f, 1.00f, 1.00f }, { 0.74f, 0.77f, 0.82f }, 0.00008f,  0.0f,  0.0f,    0.0f, 0.0f, 1.00f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.06f, 12.0f, 0.40f, 0.0f },	// clear, old snow (the Christmas towns between snowfalls): sun, a patchy days-old layer
+	{ { 1.00f, 1.00f, 1.00f }, { 0.74f, 0.77f, 0.82f }, 0.00008f,  0.0f,  0.0f,    0.0f, 0.0f, 1.00f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.06f, 12.0f, 0.40f, 0.0f },	// melted snow (the Christmas event between snowfalls): sun, a patchy days-old layer
+	{ { 0.94f, 0.95f, 1.00f }, { 0.80f, 0.83f, 0.88f }, 0.00025f,  0.0f,  0.0f,   10.0f, 0.0f, 0.55f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.015f, 12.0f, 0.40f, 1.0f },	// snow cover (the Christmas event): the snow's white ground, nothing falling
 };
 // how big the fog's shapes are (world units across one tile of its noise): ground
 // fog in big patches a few hundred units across, the still fog in small ones
@@ -134,9 +136,14 @@ static BOOL Indoors()
 static int ServerKind()
 {
 	if ( Indoors() ) return -1;
-	// *ENABLE_CHRISTMAS: the towns either snow, or lie in sun under old snow (clear / cloudy periods)
-	if ( PtIsChristmasField( StageField[lpCurPlayer->OnStageField] ) ) return ChangingKind()<=WX_CLOUDY ? WX_OLDSNOW : WX_SNOW;
 	int k = ChangingKind();
+	// *ENABLE_CHRISTMAS: every map outdoors goes round the snow weathers only - snow cover
+	// (clear, cloudy, fog periods), falling snow (rain, storm). The two Christmas towns
+	// also get melted snow in sun in the clear periods (it looked poor on the hunting maps).
+	if ( PtChristmas ) {
+		if ( k==WX_CLEAR && PtIsChristmasField( StageField[lpCurPlayer->OnStageField] ) ) return WX_OLDSNOW;
+		return ( k==WX_CLEAR || k==WX_CLOUDY || k==WX_FOG ) ? WX_SNOWCOVER : WX_SNOW;
+	}
 	int state = StageField[lpCurPlayer->OnStageField]->State;
 	if ( state==FIELD_STATE_ICE ) {						// it snows there instead
 		if ( k==WX_RAIN ) return WX_SNOW;
@@ -506,7 +513,7 @@ void PtWeather_Draw( BOOL bIntro, smSTAGE3D *ground0, smSTAGE3D *ground1 )
 
 	s.Time = (float)s_Time;
 	s.Rain = s_Cur.Rain;
-	s.Snow = s_Cur.Snow;
+	s.Snow = PtWeather_NoFlakes ? 0.0f : s_Cur.Snow;		// the player can turn the falling snow off
 	float a = (float)( s_Time*0.015 );					// the wind turns slowly
 	s.Wind[0] = cosf( a )*s_Cur.Wind;
 	s.Wind[1] = sinf( a )*s_Cur.Wind;
