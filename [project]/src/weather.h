@@ -3,7 +3,7 @@
 #pragma once
 
 // Kinds of weather (the page's list, web\settings.js, is in this order)
-enum { PTWX_CLEAR, PTWX_CLOUDY, PTWX_RAIN, PTWX_STORM, PTWX_FOG, PTWX_SNOW, PTWX_BLIZZARD, PTWX_DUST, PTWX_KINDS };
+enum { PTWX_CLEAR, PTWX_CLOUDY, PTWX_RAIN, PTWX_STORM, PTWX_FOG, PTWX_SNOW, PTWX_BLIZZARD, PTWX_DUST, PTWX_OLDSNOW, PTWX_KINDS };
 
 // The page's Weather setting (read in Winmain.cpp PtWeb_PollOptions): 0 = the
 // server's weather (the same for everyone online), 1 + PTWX_* = that weather always.

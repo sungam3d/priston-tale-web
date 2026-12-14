@@ -50,8 +50,8 @@ int PtWeather_Setting = 0;
 #define WX_SND_RAIN		1		// wav\rain01.wav, looped
 #define WX_SND_THUNDER	2		// wav\thunder1.wav
 
-enum { WX_CLEAR = PTWX_CLEAR, WX_CLOUDY, WX_RAIN, WX_STORM, WX_FOG, WX_SNOW, WX_BLIZZARD, WX_DUST, WX_KINDS };
-static const char *s_Names[WX_KINDS] = { "Clear", "Cloudy", "Rain", "Storm", "Fog", "Snow", "Blizzard", "Dust haze" };
+enum { WX_CLEAR = PTWX_CLEAR, WX_CLOUDY, WX_RAIN, WX_STORM, WX_FOG, WX_SNOW, WX_BLIZZARD, WX_DUST, WX_OLDSNOW, WX_KINDS };
+static const char *s_Names[WX_KINDS] = { "Clear", "Cloudy", "Rain", "Storm", "Fog", "Snow", "Blizzard", "Dust haze", "Clear (old snow)" };
 
 // What a kind of weather looks like. Fog density is per world unit (a character is
 // about 50 units tall; the default view reaches about 2400).
@@ -84,6 +84,7 @@ static const WxLook s_Looks[WX_KINDS] = {
 	{ { 0.92f, 0.94f, 1.00f }, { 0.82f, 0.85f, 0.90f }, 0.00038f,  0.0f,  0.7f,   25.0f, 0.0f, 0.30f,  0.0015f, 200.0f, 0.50f,     0.0f,   12.0f, 0.55f,     0.015f, 12.0f, 0.40f, 1.0f },	// snow
 	{ { 0.80f, 0.83f, 0.90f }, { 0.80f, 0.83f, 0.88f }, 0.0006f,   0.0f,  1.0f,  140.0f, 0.0f, 0.05f,  0.004f,  300.0f, 0.40f,     0.0f,   14.0f, 0.45f,     0.03f, 12.0f, 0.40f, 1.0f },	// blizzard
 	{ { 0.92f, 0.86f, 0.76f }, { 0.78f, 0.67f, 0.50f }, 0.0007f,   0.0f,  0.0f,   60.0f, 0.0f, 0.55f,  0.003f,  260.0f, 0.45f,     0.022f, 12.0f, 0.45f,     0.0f,  12.0f, 0.40f, 0.0f },	// dust haze (desert): dust clouds, dust low on the ground
+	{ { 1.00f, 1.00f, 1.00f }, { 0.74f, 0.77f, 0.82f }, 0.00008f,  0.0f,  0.0f,    0.0f, 0.0f, 1.00f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.06f, 12.0f, 0.40f, 0.0f },	// clear, old snow (the Christmas towns between snowfalls): sun, a patchy days-old layer
 };
 // how big the fog's shapes are (world units across one tile of its noise): ground
 // fog in big patches a few hundred units across, the still fog in small ones
@@ -133,7 +134,8 @@ static BOOL Indoors()
 static int ServerKind()
 {
 	if ( Indoors() ) return -1;
-	if ( PtIsChristmasField( StageField[lpCurPlayer->OnStageField] ) ) return WX_SNOW;	// *ENABLE_CHRISTMAS: snowy towns
+	// *ENABLE_CHRISTMAS: the towns either snow, or lie in sun under old snow (clear / cloudy periods)
+	if ( PtIsChristmasField( StageField[lpCurPlayer->OnStageField] ) ) return ChangingKind()<=WX_CLOUDY ? WX_OLDSNOW : WX_SNOW;
 	int k = ChangingKind();
 	int state = StageField[lpCurPlayer->OnStageField]->State;
 	if ( state==FIELD_STATE_ICE ) {						// it snows there instead
