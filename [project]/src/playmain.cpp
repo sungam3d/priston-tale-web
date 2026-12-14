@@ -760,6 +760,11 @@ int DrawLightImage()
 
 	smRender.SetMaterialGroup( smMaterialGroup );
 
+	// the glows are see-through: they don't write depth. The big ones sit at the near
+	// plane (zb below), so their whole square hid the falling snow drawn after them -
+	// a clear box round every lamp at night.
+	lpD3DDevice->SetRenderState( D3DRENDERSTATE_ZWRITEENABLE, FALSE );
+
 	smRender.Init();
 
 	for(cnt=0;cnt<DrawLightSmallCnt;cnt++) {
@@ -840,6 +845,7 @@ int DrawLightImage()
 	    //lpD3DDevice->SetRenderState( D3DRENDERSTATE_ZENABLE, TRUE );
 	}
 
+	lpD3DDevice->SetRenderState( D3DRENDERSTATE_ZWRITEENABLE, TRUE );
 
 	return TRUE;
 
