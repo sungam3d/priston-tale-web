@@ -166,7 +166,12 @@ int rsRecvAttackData_Old( rsPLAYINFO *lpPlayInfo , TRANS_ATTACKDATA *lpTransAtta
 			return FALSE;
 		}
 
-		if ( lpTransAttackData->Power>=9000 ) {
+		// Old 2004 sanity cap. Only for raw client damage packets (Type 0, smTRANSCODE_ATTACKDATA):
+		// the real client never sends those any more (QuickSendTransAttack quits), so one is a forged packet.
+		// Damage the server worked out itself (Type TRUE, from rsRecvAttackData / rsRecvRangeAttackData,
+		// already limited by the player's own stats via sLimitDamage) is not capped: newer gear with
+		// buffs + crit goes well past 9000 and was kicking legit players with "Default Attack Size Error".
+		if ( !Type && lpTransAttackData->Power>=9000 ) {
 			//공격력 크기 터무니 없음
 			smTransCommand.WParam = 1821;
 			smTransCommand.SParam = lpTransAttackData->Power;
@@ -412,7 +417,10 @@ int rsRecvAttackData_Old( rsPLAYINFO *lpPlayInfo , TRANS_ATTACKDATA *lpTransAtta
 
 								///////////////////////////////////////////////////
 								//명중 ( 공격 성공 )
-								lpChar->smCharInfo.Life[0] -= cnt;
+								// Life is a short: with no 9000 cap a big hit could wrap it back to positive, so clamp
+								len = (int)lpChar->smCharInfo.Life[0] - cnt;
+								if ( len<-32000 ) len = -32000;
+								lpChar->smCharInfo.Life[0] = (short)len;
 
 								if ( lpChar->lpAttackDamageList || lpChar->lpAttackDamageList_BlessCastle ) rsRecordCharDamage( lpPlayInfo , lpChar , cnt );	//받은공격 기억하는 몹
 
