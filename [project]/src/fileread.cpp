@@ -2277,6 +2277,13 @@ int SetServerConfig( char *decode , char *lpPoint )
 		flag++;
 	}
 	// test server: no black list (high-level gear trips the old stat checks: "Hacking Alert ( 100 )")
+	// Christmas maps for Ricarten and Pillai, and snow there (field.cpp PtFieldStageFile)
+	if ( !flag && lstrcmpi( decode , "*ENABLE_CHRISTMAS" )==0 ) {
+		p=fileread_GetWord(strBuff,p);
+		rsServerConfig.EnableChristmas = strBuff[0] ? atoi( strBuff ) : 1;
+		flag++;
+	}
+
 	if ( !flag && lstrcmpi( decode , "*DISABLE_BLACKLIST" )==0 ) {
 		rsServerConfig.NoBlacklist = TRUE;
 		flag++;

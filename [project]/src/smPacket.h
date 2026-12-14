@@ -505,6 +505,9 @@
 // GM /DeckMeOut!: server -> client before the items, WParam = the equipment slots
 // (INVENTORY_POS_* bits) to empty, LParam = how many items follow (smTRANSCODE_PUTITEM)
 #define smTRANSCODE_GM_DECKOUT		0x50326012
+// server -> client at login, before the character list: the server's seasonal events.
+// WParam = 1 Christmas (*ENABLE_CHRISTMAS: Christmas maps of Ricarten and Pillai, snow there)
+#define smTRANSCODE_PT_EVENTS		0x50326013
 
 
 #define TRANS_BUFF_SIZE		4096
@@ -2736,6 +2739,9 @@ struct rsSERVER_CONFIG	{
 	int		SodSeasonDay;			// *SOD_SEASON_END <weekday 0=Sun..6> <hour>: when a season closes (like Bless Castle)
 	int		SodSeasonHour;
 	int		SodAnnounce;			// *SOD_ANNOUNCE 0: no server-wide SOD notices
+	// *ENABLE_CHRISTMAS: Ricarten and Pillai use their Christmas maps (server and clients, told at
+	// login with smTRANSCODE_PT_EVENTS) and it snows in both (weather.cpp). Read at start-up.
+	int		EnableChristmas;
 
 
 	#ifdef LOG_THE_PK

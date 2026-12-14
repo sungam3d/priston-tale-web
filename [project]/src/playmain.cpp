@@ -272,7 +272,7 @@ smSTAGE3D *LoadStageFromField( sFIELD *lpField , sFIELD *lpSecondField )
 	int	Bip;
 	char	szBuff[128];
 
-	szStageFile = lpField->szName;
+	szStageFile = PtFieldStageFile( lpField->szName );		// Christmas map (field.cpp)
 
 	if ( lpField==StageField[0] ) return smGameStage[0];
 	if ( lpField==StageField[1] ) return smGameStage[1];
@@ -365,7 +365,7 @@ smSTAGE3D *LoadStageFromField2( sFIELD *lpField , sFIELD *lpSecondField )
 	char szBuff[128];
 
 
-	szStageFile = lpField->szName;
+	szStageFile = PtFieldStageFile( lpField->szName );		// Christmas map (field.cpp)
 
 	if ( lpField==StageField[0] ) return smGameStage[0];
 	if ( lpField==StageField[1] ) return smGameStage[1];

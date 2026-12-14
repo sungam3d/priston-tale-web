@@ -220,9 +220,153 @@ void PtGfx_WeatherLook( const float tint[3], const float fog[3], float density )
 void PtGfx_WeatherWorld( BOOL bOn )
 {
 	PtWeatherState &W = g_PtWeather;
+	if ( !bOn && W.bVolume ) {						// fog banks end with the world
+		W.bVolume = FALSE;
+		PtGfx_InvalidateDeviceState();
+	}
 	if ( W.bWorld==bOn ) return;
 	W.bWorld = bOn;
 	if ( W.bLook ) PtGfx_InvalidateDeviceState();
+}
+
+// ---- fog banks and ground fog ----
+// The noise the fog's shapes come from: a 256x256 tile that repeats, four kinds in the
+// four channels (value noise, several octaves): r, g the banks (big, middling), b, a
+// the ground fog's patches (smaller, small). Each stretched to fill 0..1.
+#define FOG_NOISE		256
+
+#ifndef GL_RED
+#define GL_RED			0x1903
+#endif
+#ifndef GL_RG
+#define GL_RG			0x8227
+#endif
+#ifndef GL_RG16F
+#define GL_RG16F		0x822F
+#endif
+
+static float FogLattice( int x, int y, int L, unsigned seed )
+{
+	x = ( ( x % L ) + L ) % L;
+	y = ( ( y % L ) + L ) % L;
+	unsigned h = (unsigned)x*374761393u + (unsigned)y*668265263u + seed*2246822519u;
+	h = ( h ^ ( h>>13 ) )*1274126177u;
+	h ^= h>>16;
+	return ( h & 0xFFFFFF )/16777216.0f;
+}
+
+// u, v: 0..1 across the tile; L lattice cells across it
+static float FogValueNoise( float u, float v, int L, unsigned seed )
+{
+	float x = u*L, y = v*L;
+	int x0 = (int)floorf( x ), y0 = (int)floorf( y );
+	float fx = x - x0, fy = y - y0;
+	fx = fx*fx*fx*( fx*( fx*6 - 15 ) + 10 );
+	fy = fy*fy*fy*( fy*( fy*6 - 15 ) + 10 );
+	float a = FogLattice( x0, y0, L, seed ), b = FogLattice( x0+1, y0, L, seed );
+	float c = FogLattice( x0, y0+1, L, seed ), d = FogLattice( x0+1, y0+1, L, seed );
+	return ( a + ( b - a )*fx )*( 1 - fy ) + ( c + ( d - c )*fx )*fy;
+}
+
+static GLuint MakeFogNoise()
+{
+	static const int base[4] = { 4, 6, 8, 16 }, octaves[4] = { 5, 4, 4, 3 };
+	float *f = new float[FOG_NOISE*FOG_NOISE*4];
+	for ( int ch=0; ch<4; ch++ ) {
+		float lo = 1e9f, hi = -1e9f;
+		for ( int y=0; y<FOG_NOISE; y++ )
+			for ( int x=0; x<FOG_NOISE; x++ ) {
+				float u = ( x + 0.5f )/FOG_NOISE, v = ( y + 0.5f )/FOG_NOISE, sum = 0, amp = 1, tot = 0;
+				for ( int o=0; o<octaves[ch]; o++ ) {
+					sum += FogValueNoise( u, v, base[ch]<<o, 17u + ch*101u + o*7919u )*amp;
+					tot += amp;
+					amp *= 0.5f;
+				}
+				sum /= tot;
+				f[( y*FOG_NOISE + x )*4 + ch] = sum;
+				if ( sum<lo ) lo = sum;
+				if ( sum>hi ) hi = sum;
+			}
+		float k = hi>lo ? 1.0f/( hi - lo ) : 1.0f;
+		for ( int i=0; i<FOG_NOISE*FOG_NOISE; i++ ) f[i*4 + ch] = ( f[i*4 + ch] - lo )*k;
+	}
+	BYTE *px = new BYTE[FOG_NOISE*FOG_NOISE*4];
+	for ( int i=0; i<FOG_NOISE*FOG_NOISE*4; i++ ) px[i] = (BYTE)( f[i]*255.0f + 0.5f );
+	delete[] f;
+	GLuint t;
+	glGenTextures( 1, &t );
+	glActiveTexture( GL_TEXTURE0 + PTFOG_NOISE_UNIT );
+	glBindTexture( GL_TEXTURE_2D, t );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, FOG_NOISE, FOG_NOISE, 0, GL_RGBA, GL_UNSIGNED_BYTE, px );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
+	glActiveTexture( GL_TEXTURE0 );
+	delete[] px;
+	return t;
+}
+
+// wraps a world coordinate (double) into a texture coordinate 0..1 of a tile 'size' across
+static float TileUV( double v, double size )
+{
+	double t = v/size;
+	return (float)( t - floor( t ) );
+}
+
+void PtGfx_WeatherVolume( const PtFogVolume *v )
+{
+	PtWeatherState &W = g_PtWeather;
+	BOOL on = v && ( v->Bank[0]>1e-6f || v->Ground[0]>1e-6f || v->Still[0]>1e-6f );
+	if ( on && !W.NoiseTex ) {
+		W.NoiseTex = MakeFogNoise();
+		glGenTextures( 1, &W.HeightTex );
+		glActiveTexture( GL_TEXTURE0 + PTFOG_HEIGHT_UNIT );
+		glBindTexture( GL_TEXTURE_2D, W.HeightTex );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RG16F, PTFOG_GRID, PTFOG_GRID, 0, GL_RG, GL_FLOAT, v->Heights );		// r ground, g surface
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
+		glActiveTexture( GL_TEXTURE0 );
+		PtGL_Log( "weather: fog banks ready" );
+	}
+	if ( on && v->bHeightsChanged ) {
+		glActiveTexture( GL_TEXTURE0 + PTFOG_HEIGHT_UNIT );
+		glBindTexture( GL_TEXTURE_2D, W.HeightTex );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RG16F, PTFOG_GRID, PTFOG_GRID, 0, GL_RG, GL_FLOAT, v->Heights );		// r ground, g surface
+		glActiveTexture( GL_TEXTURE0 );
+	}
+	if ( on ) {
+		const double *c = v->Cam;
+		const double grid = PTFOG_CELL*PTFOG_GRID;
+		W.Bank[0] = v->Bank[0]; W.Bank[1] = v->Bank[1]; W.Bank[2] = v->Bank[2]; W.Bank[3] = 1.0f/v->Bank[3];
+		W.Ground[0] = v->Ground[0]; W.Ground[1] = v->Ground[1]; W.Ground[2] = v->Ground[2]; W.Ground[3] = 1.0f/v->Ground[3];
+		W.Still[0] = v->Still[0]; W.Still[1] = v->Still[1]; W.Still[2] = v->Still[2]; W.Still[3] = 1.0f/v->Still[3];
+		W.StillUV[0] = TileUV( c[0], v->Still[3] );			// fixed to the world: no wind
+		W.StillUV[1] = TileUV( c[2], v->Still[3] );
+		// the shader adds (pixel - camera) / tile size to these (the second bank layer at
+		// twice the frequency: tile size / 2)
+		W.BankUV[0] = TileUV( c[0] - v->BankOfs[0], v->Bank[3] );
+		W.BankUV[1] = TileUV( c[2] - v->BankOfs[1], v->Bank[3] );
+		W.BankUV[2] = TileUV( c[0] - v->Bank2Ofs[0], v->Bank[3]*0.5 );
+		W.BankUV[3] = TileUV( c[2] - v->Bank2Ofs[1], v->Bank[3]*0.5 );
+		W.GroundUV[0] = TileUV( c[0] - v->GroundOfs[0], v->Ground[3] );
+		W.GroundUV[1] = TileUV( c[2] - v->GroundOfs[1], v->Ground[3] );
+		// grid point i sits at texel i's centre
+		W.GroundUV[2] = TileUV( c[0], grid ) + 0.5f/PTFOG_GRID;
+		W.GroundUV[3] = TileUV( c[2], grid ) + 0.5f/PTFOG_GRID;
+		W.GroundCol[0] = v->GroundColor[0]; W.GroundCol[1] = v->GroundColor[1]; W.GroundCol[2] = v->GroundColor[2];
+		W.GroundCol[3] = (float)( v->CamGround - c[1] );
+		W.Ht[0] = (float)( v->HeightBase - c[1] );
+		W.Ht[1] = (float)( v->GridCentre[0] - c[0] );
+		W.Ht[2] = (float)( v->GridCentre[1] - c[2] );
+		W.Ht[3] = (float)( 1.0/grid );
+	}
+	if ( on!=W.bVolume ) {
+		W.bVolume = on;
+		PtGfx_InvalidateDeviceState();
+	}
 }
 
 static void SetCamera( const WxUniforms &u, const PtWeatherScene *s, PtSurface *rt )

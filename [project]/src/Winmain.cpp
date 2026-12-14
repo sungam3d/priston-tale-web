@@ -6049,6 +6049,10 @@ void _stdcall smPlayD3D( int x, int y, int z, int ax, int ay, int az )
 	DrawSky( x,  y,  z,  ax, ay, az );
 #ifdef PT_GFX_GL
 	PtWeather_DrawSky( FALSE );
+	{
+		extern smSTAGE3D *smGameStage[2];
+		PtWeather_WorldBegin( FALSE, (double)x/fONE, (double)y/fONE, (double)z/fONE, smGameStage[0], smGameStage[1] );
+	}
 #endif
 
 	smRender.DeviceRendMode = FALSE;

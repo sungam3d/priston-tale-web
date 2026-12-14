@@ -115,6 +115,29 @@ struct PtSkyLight {
 	float	Side;				// moon: which side is lit (+1 / -1)
 };
 void PtGfx_SkyLights( const PtWeatherScene *s, const PtSkyLight *sun, const PtSkyLight *moon );
+// Fog that is not the same everywhere (ptgfx_weather.cpp, the device shader): banks
+// of fog rolling over the land with the wind, and patches of thick fog lying on the
+// ground, knee high. For the world's draws after the sky, until PtGfx_WeatherWorld(
+// FALSE). The ground comes from a grid of heights around the player kept by the game
+// (weather.cpp): grid point (ix, iz) = world (ix, iz)*PTFOG_CELL, stored at
+// [(iz mod PTFOG_GRID)*PTFOG_GRID + (ix mod PTFOG_GRID)] (the grid wraps around).
+#define PTFOG_GRID		128
+#define PTFOG_GRID_TEXT	"128"		// the same, for the shader's text
+#define PTFOG_CELL		32.0f
+struct PtFogVolume {
+	double	Cam[3];				// camera position, world units
+	float	Bank[4];			// banks: density (per world unit), top height, coverage threshold (0..1), noise tile size (world units)
+	float	Ground[4];			// ground fog: density, depth, coverage threshold, noise tile size
+	float	Still[4];			// still ground fog (fixed to the ground, flat): the same
+	double	BankOfs[2], Bank2Ofs[2], GroundOfs[2];	// how far the wind has carried them (world x, z)
+	float	GroundColor[3];
+	double	GridCentre[2];		// world x, z the height grid is centred on
+	const float *Heights;		// PTFOG_GRID^2 pairs, minus HeightBase: the fog's ground (walls taken down), the surface
+	BOOL	bHeightsChanged;
+	double	HeightBase;
+	double	CamGround;			// world height of the ground under the camera
+};
+void PtGfx_WeatherVolume( const PtFogVolume *v );		// NULL: off
 
 // widescreen.md: change the screen's back buffer while the game runs - the game size
 // (gw x gh: what the game draws in and gets mouse coordinates in) and the GPU size it is

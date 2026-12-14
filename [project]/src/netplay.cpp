@@ -2591,6 +2591,12 @@ int rsTRANS_SERVER::RecvMessage( smTHREADSOCK *pData )
 			}
 			break;
 
+		case smTRANSCODE_PT_EVENTS:
+			// the server's seasonal events, at login before the first map loads (field.cpp)
+			lpTransCommand = (smTRANS_COMMAND *)pData->Buff;
+			PtChristmas = lpTransCommand->WParam ? 1 : 0;
+			break;
+
 		case smTRANSCODE_GM_DECKOUT:
 			// GM /DeckMeOut!: empty the slots its items go into
 			lpTransCommand = (smTRANS_COMMAND *)pData->Buff;

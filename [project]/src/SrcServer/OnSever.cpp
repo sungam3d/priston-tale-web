@@ -8085,7 +8085,7 @@ int STG_AREA::LoadStage( char *szFile )
 	int cnt;
 
 	lpStage = new smSTAGE3D;
-	lpRes = smSTAGE3D_ReadASE( szFile , lpStage );
+	lpRes = smSTAGE3D_ReadASE( PtFieldStageFile( szFile ) , lpStage );		// Christmas map (field.cpp); NPC files keep the field's name
 	lpStage->Head = TRUE;
 
 
@@ -8439,6 +8439,10 @@ int srReadStage()
 	//배경 로더 초기화
 	InitStageLoader();
 	InitField();
+
+	// *ENABLE_CHRISTMAS is fixed at start-up: the maps loaded here and the ones the clients
+	// are told to load (rsSendServerList) must stay the same until a restart
+	PtChristmas = rsServerConfig.EnableChristmas ? 1 : 0;
 
 
 //sFIELD	sField[ FIELD_MAX ];
@@ -28624,6 +28628,14 @@ int rsSendServerList( smWINSOCK *lpsmSock , int ClanTicket )
 
 	TransServerList.dwServerTime_t = tServerTime;
 	TransServerList.ClanTicket = ClanTicket;
+
+	// seasonal events, before the character list: the client loads its first map after that
+	smTRANS_COMMAND	smTransEvents;
+	ZeroMemory( &smTransEvents , sizeof( smTRANS_COMMAND ) );
+	smTransEvents.code = smTRANSCODE_PT_EVENTS;
+	smTransEvents.size = sizeof( smTRANS_COMMAND );
+	smTransEvents.WParam = PtChristmas;
+	lpsmSock->Send2( (char *)&smTransEvents , smTransEvents.size , TRUE );
 
 	return lpsmSock->Send2( (char *)&TransServerList , TransServerList.size , TRUE );
 }

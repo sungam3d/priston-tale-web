@@ -31,7 +31,10 @@ static const char *s_VS =
 	// uSFarK.x, depth by uSFarK.y) and moved (uSFarO: the two maps' centres differ)
 	"uniform vec2 uSFarK; uniform vec3 uSFarO;\n"
 	PTSHADOW_GLSL
+	// weather fog banks (ptgfx_weather.cpp): the vertex's place relative to the camera
+	"uniform int uWxVol; uniform mat3 uWxRot; uniform vec4 uWxProj;\n"
 	"out vec4 vDiffuse; out vec4 vSpecular; out float vEyeW; out vec3 vShadow; out vec3 vShadow2; out float v2D;\n"
+	"out vec3 vWxRel;\n"
 	"out vec2 vTex0; out vec2 vTex1; out vec2 vTex2; out vec2 vTex3;\n"
 	"out vec2 vTex4; out vec2 vTex5; out vec2 vTex6; out vec2 vTex7;\n"
 	"void main() {\n"
@@ -39,6 +42,7 @@ static const char *s_VS =
 	"	vShadow = sp*0.5 + 0.5;\n"
 	"	vShadow2 = uSRecv!=0 ? vec3( sp.xy*uSFarK.x + uSFarO.xy, sp.z*uSFarK.y + uSFarO.z )*0.5 + 0.5 : vec3( -1.0 );\n"
 	"	float w = aPos.w > 0.0 ? 1.0/aPos.w : 1.0;\n"
+	"	vWxRel = uWxVol!=0 ? uWxRot*vec3( (aPos.x/uWxProj.z - 1.0)*w/uWxProj.x, (1.0 - aPos.y/uWxProj.w)*w/uWxProj.y, w ) : vec3( 0.0 );\n"
 	// D3D pixel centres are at integer coordinates, OpenGL's at .5 (of a GPU pixel)
 	"	float x = (aPos.x+uHalfPix.x)/uScreen.x*2.0-1.0;\n"
 	"	float y = (aPos.y+uHalfPix.y)/uScreen.y*2.0-1.0;\n"		// render targets are top-down
@@ -74,6 +78,11 @@ static const char *s_FS =
 	"uniform int uAlphaFunc; uniform float uAlphaRef;\n"
 	"uniform int uFogMode; uniform vec4 uFogColor; uniform vec2 uFogRange;\n"
 	"uniform int uWxMode; uniform vec3 uWxTint; uniform vec4 uWxFog;\n"		// weather (ptgfx_weather.cpp)
+	// fog banks and ground fog (PtWeatherState): density, height, coverage, 1/tile size
+	"uniform int uWxVol; uniform vec4 uWxBank; uniform vec4 uWxGround; uniform vec4 uWxBankUV; uniform vec4 uWxGroundUV;\n"
+	"uniform vec4 uWxGCol; uniform vec4 uWxHt; uniform sampler2D uWxNoise; uniform sampler2D uWxHeight;\n"
+	"uniform vec4 uWxStill; uniform vec2 uWxStillUV;\n"		// still ground fog: as uWxGround, and its noise coordinates
+	"in vec3 vWxRel;\n"
 	"out vec4 oColor;\n"
 	"vec2 coord( int i ) {\n"
 	"	if ( i==0 ) return vTex0; if ( i==1 ) return vTex1; if ( i==2 ) return vTex2; if ( i==3 ) return vTex3;\n"
@@ -176,6 +185,106 @@ static const char *s_FS =
 	"	}\n"
 	"	return 1.0 - ( 1.0 - lit )*uShadowDark*amount;\n"
 	"}\n"
+	// Weather fog between the camera and a pixel at r (relative to the camera, dist away):
+	// returns the fog colour times its optical depth, and the optical depth. Three parts:
+	// an even haze (uWxFog.a per unit); banks of fog rolling over the land (noise drifting
+	// with the wind, a soft top that stands taller where they are thick; sampled at 4
+	// points along the ray, the ground under each taken between the ground under the
+	// camera and under the pixel); and ground fog, a layer up to uWxGround.y deep lying
+	// in big patches, sampled along the ray where it runs low (below). Ground heights come from the grid around the player
+	// (weather.cpp), which reaches about 2000 units: beyond that only the haze and banks.
+	// Every sample is textureLod (fpsfix.md: no implicit derivatives in branches).
+	"float wxGroundY( vec2 q ) { return textureLod( uWxHeight, q*uWxHt.w + uWxGroundUV.zw, 0.0 ).r + uWxHt.x; }\n"
+	// The ground under a pixel that lies on a surface at height y: of the 4 grid points
+	// round it, the heights (r: the fog's ground, walls taken down; g: the surface itself)
+	// that are near y, weighted as a bilinear lookup would. A bridge pixel takes the bridge
+	// (its fog ground is the water), one at a wall's foot the street, not the roof; where
+	// none is near (up a wall), the fog ground gE as before.
+	"float wxSurfY( vec2 q, float y, float gE ) {\n"
+	"	vec2 t = ( q*uWxHt.w + uWxGroundUV.zw )*" PTFOG_GRID_TEXT ".0 - 0.5;\n"
+	"	vec2 f = fract( t ), b = ( floor( t ) + 0.5 )/" PTFOG_GRID_TEXT ".0;\n"
+	"	float sw = 0.0, sh = 0.0;\n"
+	"	for ( int i=0; i<4; i++ ) {\n"
+	"		vec2 o = vec2( mod( float(i), 2.0 ), floor( float(i)*0.5 ) );\n"
+	"		vec2 h = textureLod( uWxHeight, b + o/" PTFOG_GRID_TEXT ".0, 0.0 ).rg + uWxHt.x;\n"
+	"		vec2 bl = mix( 1.0 - f, f, o );\n"
+	"		vec2 w = bl.x*bl.y*( 1.0 - smoothstep( vec2( 15.0 ), vec2( 40.0 ), abs( h - y ) ) );\n"
+	"		sw += w.x + w.y; sh += dot( w, h );\n"
+	"	}\n"
+	"	return mix( gE, sh/max( sw, 1e-6 ), clamp( sw*20.0, 0.0, 1.0 ) );\n"
+	"}\n"
+	"vec4 wxFog( vec3 r, float dist ) {\n"
+	"	float tau = dist*uWxFog.a;\n"
+	"	vec3 col = uWxFog.rgb*tau;\n"
+	"	float inGrid = 1.0 - smoothstep( 1400.0, 1850.0, length( r.xz - uWxHt.yz ) );\n"
+	"	float gE = wxGroundY( r.xz ), gS = wxSurfY( r.xz, r.y, gE );\n"
+	"	float gP = mix( uWxGCol.a, gS, inGrid );\n"
+	"	if ( uWxBank.x>0.0 ) {\n"
+	"		float sum = 0.0;\n"
+	"		for ( int i=0; i<4; i++ ) {\n"
+	"			float t = ( float(i) + 0.5 )*0.25;\n"
+	"			vec3 q = r*t;\n"
+	"			float a = q.y - mix( uWxGCol.a, gP, t );\n"				// height above the ground
+	"			vec2 p = q.xz*uWxBank.w;\n"
+	// two layers drifting different ways; higher up the bank is shifted (it rolls over itself)
+	"			float n = textureLod( uWxNoise, p + uWxBankUV.xy + a*0.00025, 0.0 ).r*0.62\n"
+	"			        + textureLod( uWxNoise, p*2.0 + uWxBankUV.zw, 0.0 ).g*0.38;\n"
+	"			float c = smoothstep( uWxBank.z, uWxBank.z + 0.2, n );\n"
+	"			float top = uWxBank.y*( 0.35 + c );\n"
+	"			sum += c*( 1.0 - smoothstep( top*0.3, top, a ) );\n"
+	"		}\n"
+	"		float tb = sum*0.25*dist*uWxBank.x;\n"
+	"		tau += tb; col += uWxFog.rgb*tb;\n"
+	"	}\n"
+	// Ground fog: sampled at 5 points along the last part of the ray, the part that is
+	// below the layer's top (ground taken flat at the pixel's to find it), each with its
+	// own ground under it - so patches stand up from the ground with sides, and hide
+	// what is low down behind them, not only what lies inside them.
+	"	if ( uWxGround.x>0.0 && inGrid>0.0 ) {\n"
+	"		float top = uWxGround.y*1.5;\n"									// the deepest patches' soft top
+	"		float aP = r.y - gP;\n"
+	"		vec3 dir = r/dist;\n"
+	"		float s = max( -dir.y, 0.0 );\n"								// how steeply the ray comes down
+	"		float L = min( max( top - aP, 0.0 )/max( s, 0.002 ), min( dist, 600.0 ) );\n"
+	"		if ( L>0.5 ) {\n"
+	"			float sum = 0.0;\n"
+	"			for ( int i=0; i<5; i++ ) {\n"
+	"				vec3 q = r - dir*( L*( float(i) + 0.5 )*0.2 );\n"
+	"				float a = q.y - mix( gP, wxGroundY( q.xz ) + gS - gE, inGrid );\n"		// height above the ground there (the pixel's surface carried along: a bridge)
+	"				float n = textureLod( uWxNoise, q.xz*uWxGround.w + uWxGroundUV.xy, 0.0 ).b;\n"
+	"				float c = smoothstep( uWxGround.z, uWxGround.z + 0.3, n );\n"
+	"				float D = uWxGround.y*c;\n"								// thicker patches stand deeper
+	// a flat layer D deep with a soft top; far below the grid's ground: under a bridge
+	// or a roof the grid stands on
+	"				sum += c*( 1.0 - smoothstep( D*0.5, D + uWxGround.y*0.5, a ) )*smoothstep( -40.0, -15.0, a );\n"
+	"			}\n"
+	// it settles low: thinning out on ground well above the ground under the camera (roofs)
+	"			float low = 1.0 - smoothstep( 70.0, 180.0, gP - uWxGCol.a );\n"
+	"			float tg = uWxGround.x*sum*L*0.2*inGrid*low;\n"
+	"			tau += tg; col += uWxGCol.rgb*tg;\n"
+	"		}\n"
+	"	}\n"
+	// Still ground fog (the snow weathers): small broken patches fixed to the ground,
+	// worked out at the pixel only - how much of the layer the ray crosses there, the
+	// ground flat around it - so it lies flat like a white cover over the land.
+	"	if ( uWxStill.x>0.0 && inGrid>0.0 ) {\n"
+	"		float aP = r.y - gP;\n"
+	"		vec2 p = r.xz*uWxStill.w + uWxStillUV;\n"
+	"		float n = textureLod( uWxNoise, p, 0.0 ).b*0.7 + textureLod( uWxNoise, p*2.0 + vec2( 0.37, 0.71 ), 0.0 ).a*0.3;\n"
+	"		float c = smoothstep( uWxStill.z, uWxStill.z + 0.18, n );\n"
+	"		float D = uWxStill.y*c, F = uWxStill.y*0.3;\n"				// flat layer D deep, soft top F
+	"		float v = aP<D ? D - max( aP, 0.0 ) + F : F*exp( -( aP - D )/F );\n"	// layer depth above the pixel
+	"		float s = max( -r.y/dist, 0.0 );\n"
+	// looking straight down the ray crosses little of the layer: keep it as thick as seen
+	// at a slant (1/s >= 2.7), so it stays a white cover from above too
+	"		float path = min( v*max( 1.0/max( s, 0.002 ), 2.7 ), min( dist, 500.0 ) );\n"
+	"		float low = 1.0 - smoothstep( 70.0, 180.0, gP - uWxGCol.a );\n"
+	"		float ts = uWxStill.x*c*path*inGrid*low*smoothstep( -40.0, -15.0, aP );\n"
+	"		tau += ts; col += min( uWxGCol.rgb*1.25 + 0.06, vec3( 1.0 ) )*ts;\n"		// whiter than the fog: snow lying
+
+	"	}\n"
+	"	return vec4( col, tau );\n"
+	"}\n"
 	"void main() {\n"
 	// screen derivatives of every coordinate set, outside all branches (widescreen.md)
 	"	vec2 gx[8]; vec2 gy[8];\n"
@@ -246,8 +355,14 @@ static const char *s_FS =
 	// colour) only fade into the fog
 	"	if ( uWxMode!=0 ) {\n"
 	"		float f = 1.0 - exp( -vEyeW*uWxFog.a );\n"
+	"		vec3 fc = uWxFog.rgb;\n"
+	"		if ( uWxVol!=0 ) {\n"
+	"			vec4 g = wxFog( vWxRel, max( length( vWxRel ), 1.0 ) );\n"
+	"			f = 1.0 - exp( -g.a );\n"
+	"			if ( g.a>1e-5 ) fc = g.rgb/g.a;\n"
+	"		}\n"
 	"		if ( uWxMode==2 ) cur.rgb *= 1.0 - f;\n"
-	"		else cur.rgb = mix( cur.rgb*uWxTint, uWxFog.rgb, f );\n"
+	"		else cur.rgb = mix( cur.rgb*uWxTint, fc, f );\n"
 	"	}\n"
 	"	oColor = cur;\n"
 	"}\n";
@@ -355,6 +470,8 @@ public:
 	GLint		u_TFactor, u_Specular, u_ColorKey, u_AlphaFunc, u_AlphaRef, u_FogMode, u_FogColor, u_FogRange;
 	GLint		u_SRecv, u_SRot, u_SProj, u_SEye, u_SLightR, u_SLightU, u_SLightD, u_ShadowDark, u_ShadowSoft;		// shadows
 	GLint		u_WxMode, u_WxTint, u_WxFog;		// weather
+	GLint		u_WxVol, u_WxRot, u_WxProj, u_WxBank, u_WxGround, u_WxBankUV, u_WxGroundUV, u_WxGCol, u_WxHt;	// fog banks
+	GLint		u_WxStill, u_WxStillUV;
 	GLint		u_HalfPix, u_Sharp, u_ScaleXY;		// render scale (widescreen.md)
 	GLint		u_UVBox;							// a 2D quad's texture range (widescreen.md round 5)
 	GLint		u_SFarK, u_SFarO, u_SFarOn;			// far shadow map (widescreen.md)
@@ -364,7 +481,8 @@ public:
 	enum { UC_Screen, UC_HalfPix, UC_ScaleXY, UC_COp, UC_CA1, UC_CA2, UC_AOp, UC_AA1, UC_AA2, UC_TCI, UC_HasTex,
 		UC_Keyed, UC_TexAlpha, UC_Sharp, UC_TFactor, UC_Specular, UC_ColorKey, UC_AlphaFunc, UC_AlphaRef, UC_FogMode,
 		UC_FogColor, UC_FogRange, UC_WxMode, UC_WxTint, UC_WxFog, UC_SRecv, UC_SRot, UC_SProj, UC_SEye, UC_SLightR,
-		UC_SLightU, UC_SLightD, UC_ShadowDark, UC_ShadowSoft, UC_SFarOn, UC_SFarK, UC_SFarO, UC_UVBox, UC_COUNT };
+		UC_SLightU, UC_SLightD, UC_ShadowDark, UC_ShadowSoft, UC_SFarOn, UC_SFarK, UC_SFarO, UC_UVBox,
+		UC_WxVol, UC_WxRot, UC_WxProj, UC_WxBank, UC_WxGround, UC_WxBankUV, UC_WxGroundUV, UC_WxGCol, UC_WxHt, UC_WxStill, UC_WxStillUV, UC_COUNT };
 	struct UCache { int n; BYTE d[48]; };
 	UCache		m_UC[UC_COUNT];
 	BOOL UCChanged( int slot, const void *p, int bytes )
@@ -480,6 +598,20 @@ public:
 		u_WxMode = glGetUniformLocation( m_Prog, "uWxMode" );
 		u_WxTint = glGetUniformLocation( m_Prog, "uWxTint" );
 		u_WxFog = glGetUniformLocation( m_Prog, "uWxFog" );
+		u_WxVol = glGetUniformLocation( m_Prog, "uWxVol" );
+		u_WxRot = glGetUniformLocation( m_Prog, "uWxRot" );
+		u_WxProj = glGetUniformLocation( m_Prog, "uWxProj" );
+		u_WxBank = glGetUniformLocation( m_Prog, "uWxBank" );
+		u_WxGround = glGetUniformLocation( m_Prog, "uWxGround" );
+		u_WxBankUV = glGetUniformLocation( m_Prog, "uWxBankUV" );
+		u_WxGroundUV = glGetUniformLocation( m_Prog, "uWxGroundUV" );
+		u_WxGCol = glGetUniformLocation( m_Prog, "uWxGCol" );
+		u_WxHt = glGetUniformLocation( m_Prog, "uWxHt" );
+		u_WxStill = glGetUniformLocation( m_Prog, "uWxStill" );
+		u_WxStillUV = glGetUniformLocation( m_Prog, "uWxStillUV" );
+		glUniform1i( glGetUniformLocation( m_Prog, "uWxNoise" ), PTFOG_NOISE_UNIT );
+		glUniform1i( glGetUniformLocation( m_Prog, "uWxHeight" ), PTFOG_HEIGHT_UNIT );
+		glUniform1i( u_WxVol, 0 );
 		u_HalfPix = glGetUniformLocation( m_Prog, "uHalfPix" );
 		u_Sharp = glGetUniformLocation( m_Prog, "uSharp" );
 		u_ScaleXY = glGetUniformLocation( m_Prog, "uScaleXY" );
@@ -560,6 +692,26 @@ public:
 			U2f( UC_SFarK, u_SFarK, kxy, kz );
 			U3f( UC_SFarO, u_SFarO, ox, oy, oz );
 		}
+	}
+
+	// weather fog banks and ground fog for this draw (ptgfx_weather.cpp): the world's
+	// screen vertices while they are on, with the camera the vertices were made with
+	void ApplyFogVolume( BOOL bScreenVerts )
+	{
+		const PtWeatherState &W = g_PtWeather;
+		BOOL on = W.bWorld && W.bVolume && W.bCam && bScreenVerts;
+		U1i( UC_WxVol, u_WxVol, on ? 1 : 0 );
+		if ( !on ) return;
+		UMat3( UC_WxRot, u_WxRot, W.Rot );
+		U4f( UC_WxProj, u_WxProj, W.Proj[0], W.Proj[1], W.Proj[2], W.Proj[3] );
+		U4f( UC_WxBank, u_WxBank, W.Bank[0], W.Bank[1], W.Bank[2], W.Bank[3] );
+		U4f( UC_WxGround, u_WxGround, W.Ground[0], W.Ground[1], W.Ground[2], W.Ground[3] );
+		U4f( UC_WxBankUV, u_WxBankUV, W.BankUV[0], W.BankUV[1], W.BankUV[2], W.BankUV[3] );
+		U4f( UC_WxGroundUV, u_WxGroundUV, W.GroundUV[0], W.GroundUV[1], W.GroundUV[2], W.GroundUV[3] );
+		U4f( UC_WxGCol, u_WxGCol, W.GroundCol[0], W.GroundCol[1], W.GroundCol[2], W.GroundCol[3] );
+		U4f( UC_WxHt, u_WxHt, W.Ht[0], W.Ht[1], W.Ht[2], W.Ht[3] );
+		U4f( UC_WxStill, u_WxStill, W.Still[0], W.Still[1], W.Still[2], W.Still[3] );
+		U2f( UC_WxStillUV, u_WxStillUV, W.StillUV[0], W.StillUV[1] );
 	}
 
 	static GLenum BlendFactor( DWORD b, BOOL bSrc )
@@ -699,7 +851,7 @@ public:
 
 		const PtWeatherState &W = g_PtWeather;
 		int wx = 0;
-		if ( W.bWorld && W.bLook ) wx = ( m_RS[D3DRENDERSTATE_ALPHABLENDENABLE] && m_RS[D3DRENDERSTATE_DESTBLEND]==D3DBLEND_ONE ) ? 2 : 1;
+		if ( W.bWorld && ( W.bLook || W.bVolume ) ) wx = ( m_RS[D3DRENDERSTATE_ALPHABLENDENABLE] && m_RS[D3DRENDERSTATE_DESTBLEND]==D3DBLEND_ONE ) ? 2 : 1;
 		U1i( UC_WxMode, u_WxMode, wx );
 		if ( wx ) {
 			U3f( UC_WxTint, u_WxTint, W.Tint[0], W.Tint[1], W.Tint[2] );
@@ -951,6 +1103,7 @@ public:
 			else g_PtShadow.DbgSkipped++;
 		}
 		ApplyShadow( posSize==4 );
+		ApplyFogVolume( posSize==4 );
 
 		// fpsfix.md: vertices go into the ring after the last draw's (start on a whole vertex, so
 		// the draw can begin there); a full ring starts over in fresh storage (the GPU may still

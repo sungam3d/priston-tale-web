@@ -2850,9 +2850,19 @@ int	smSTAGE3D::LoadFile( char *szFile )
 	smDFILE_HEADER	FileHeader;
 
 	hFile = CreateFile( szFile , GENERIC_READ , FILE_SHARE_READ|FILE_SHARE_WRITE, NULL, OPEN_EXISTING , FILE_ATTRIBUTE_NORMAL , NULL );
+	// No file (not in the browser's data list either): stop here. Reading on went on with
+	// whatever the header buffer held from before - an earlier map's header, then garbage
+	// counts and pointers (the Christmas Ricarten on a test site without it: under the
+	// ground, then a crash adding the town's props).
+	if ( hFile==INVALID_HANDLE_VALUE ) return FALSE;
 
 	//헤더의 내용을 읽어옴
+	ZeroMemory( &FileHeader , sizeof( smDFILE_HEADER ) );
 	size=ReadFile( hFile , &FileHeader , sizeof( smDFILE_HEADER ) , &dwAcess , NULL );
+	if ( !size || dwAcess!=sizeof( smDFILE_HEADER ) ) {
+		CloseHandle( hFile );
+		return FALSE;
+	}
 
 	//헤더가 틀림 ( 버전이 틀리거나.. )
 	int isV72 = ( lstrcmp( FileHeader.szHeader , szSMDFileHeader72 )==0 );

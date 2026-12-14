@@ -586,6 +586,7 @@ int HoOpening::Draw()
 	DrawOpeningSky(x, y, z, anx, any, anz);
 #ifdef PT_GFX_GL
 	PtWeather_DrawSky( TRUE );
+	PtWeather_WorldBegin( TRUE, (double)x/fONE, (double)y/fONE, (double)z/fONE, Stage, NULL );
 #endif
 	if(CinemaFadeState != STATE_FADE_OUT)
 	{

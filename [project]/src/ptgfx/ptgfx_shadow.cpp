@@ -367,23 +367,29 @@ void PtGfx_ShadowFrame( BOOL bOn, double camX, double camY, double camZ, double 
 void PtGfx_ShadowCamera( const float m[9], float w, float h, float cx, float cy )
 {
 	PtShadowState &S = g_PtShadow;
-	if ( !S.bFrame ) return;
-	S.DbgCam++;
+	PtWeatherState &W = g_PtWeather;				// the weather's fog banks rebuild positions the same way
 	// camera = offset * m, so offset = camera * inverse(m). In GLSL (mat3 * vec3 sums
 	// column j times component j) that is the inverse's rows as columns: its
 	// row-major elements in column-major order.
 	float det = m[0]*(m[4]*m[8]-m[5]*m[7]) - m[1]*(m[3]*m[8]-m[5]*m[6]) + m[2]*(m[3]*m[7]-m[4]*m[6]);
 	if ( fabsf( det )<1e-12f || w==0 || h==0 || cx<=0 || cy<=0 ) {
-		if ( !S.DbgCamBad++ ) PtGL_Log( "shadows: camera not usable: det %g w %g h %g centre %g %g | m %g %g %g / %g %g %g / %g %g %g",
+		if ( S.bFrame && !S.DbgCamBad++ ) PtGL_Log( "shadows: camera not usable: det %g w %g h %g centre %g %g | m %g %g %g / %g %g %g / %g %g %g",
 			det, w, h, cx, cy, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8] );
 		S.bCamera = FALSE;
+		W.bCam = FALSE;
 		return;
 	}
 	float id = 1.0f/det;
-	float *r = S.Rot;
+	float r[9];
 	r[0] =  (m[4]*m[8]-m[5]*m[7])*id; r[1] = -(m[1]*m[8]-m[2]*m[7])*id; r[2] =  (m[1]*m[5]-m[2]*m[4])*id;
 	r[3] = -(m[3]*m[8]-m[5]*m[6])*id; r[4] =  (m[0]*m[8]-m[2]*m[6])*id; r[5] = -(m[0]*m[5]-m[2]*m[3])*id;
 	r[6] =  (m[3]*m[7]-m[4]*m[6])*id; r[7] = -(m[0]*m[7]-m[1]*m[6])*id; r[8] =  (m[0]*m[4]-m[1]*m[3])*id;
+	memcpy( W.Rot, r, sizeof(r) );
+	W.Proj[0] = w; W.Proj[1] = h; W.Proj[2] = cx; W.Proj[3] = cy;
+	W.bCam = TRUE;
+	if ( !S.bFrame ) return;
+	S.DbgCam++;
+	memcpy( S.Rot, r, sizeof(r) );
 	S.Proj[0] = w; S.Proj[1] = h; S.Proj[2] = cx; S.Proj[3] = cy;
 	S.bCamera = TRUE;
 }

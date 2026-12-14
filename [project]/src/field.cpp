@@ -231,6 +231,52 @@ int FieldLimitLevel_Table[FIELD_MAX]= {
 
 
 
+// Christmas maps (Pristontale-Christmas-2017 mod): same towns, snow and decorations. The
+// file sits beside the normal map as <name>_xmas.smd; the field keeps its name everywhere
+// else (minimap, .spc/.spp NPC files, field lookups by szName).
+int PtChristmas = 0;
+
+static const char *s_XmasStages[] = {
+	"ricarten\\village-2.ase",
+	"forever-fall\\pilai.ase",
+};
+
+static int XmasStageIndex( const char *szName )
+{
+	int dl = lstrlen( szFieldDirectory );
+	if ( _strnicmp( szName, szFieldDirectory, dl )!=0 ) return -1;
+	for( int cnt=0; cnt<(int)( sizeof(s_XmasStages)/sizeof(s_XmasStages[0]) ); cnt++ )
+		if ( lstrcmpi( szName+dl, s_XmasStages[cnt] )==0 ) return cnt;
+	return -1;
+}
+
+char *PtFieldStageFile( char *szName )
+{
+	static char szXmas[2][128];
+	static int Next;
+	if ( !PtChristmas || XmasStageIndex( szName )<0 ) return szName;
+
+	char *s = szXmas[Next];
+	Next ^= 1;
+	lstrcpy( s, szName );
+	char *dot = strrchr( s, '.' );
+	if ( !dot ) return szName;
+	lstrcpy( dot, "_xmas.ase" );
+
+	// keep the normal map if the Christmas one is not there: server.exe's folder, or the
+	// site's data_manifest.txt (browser: a lookup in the list, nothing is downloaded)
+	char szSmd[128];
+	lstrcpy( szSmd, s );
+	lstrcpy( strrchr( szSmd, '.' ), ".smd" );
+	if ( GetFileAttributes( szSmd )==INVALID_FILE_ATTRIBUTES ) return szName;
+	return s;
+}
+
+int PtIsChristmasField( sFIELD *lpField )
+{
+	return PtChristmas && lpField && XmasStageIndex( lpField->szName )>=0;
+}
+
 int sFIELD::SetName( char *lpName , char *lpNameMap )
 {
 	lstrcpy( szName , szFieldDirectory );

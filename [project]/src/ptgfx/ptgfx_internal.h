@@ -285,7 +285,20 @@ struct PtWeatherState {
 	float	Tint[3], Fog[3], Density;
 	GLuint	Prog, SplashProg, SkyProg, VAO, VBO;
 	BOOL	bInitTried;
+	// Fog banks and ground fog (PtGfx_WeatherVolume): the device shader rebuilds each
+	// pixel's place relative to the camera (Rot, Proj: the draw camera, PtGfx_ShadowCamera)
+	BOOL	bVolume;
+	BOOL	bCam;
+	float	Rot[9], Proj[4];
+	float	Bank[4], Ground[4];		// as PtFogVolume, tile size turned into 1 / size
+	float	BankUV[4], GroundUV[4];	// noise / height grid texture coordinates of the camera
+	float	GroundCol[4];			// rgb, ground height under the camera relative to the camera
+	float	Ht[4];					// height grid: base relative to the camera, grid centre x, z relative to the camera, 1 / grid size
+	float	Still[4], StillUV[2];	// still ground fog: as Ground; its noise coordinates of the camera
+	GLuint	NoiseTex, HeightTex;
 };
+#define PTFOG_NOISE_UNIT	10		// texture units of the fog's noise and the height grid (stages 0-7, shadows 8-9)
+#define PTFOG_HEIGHT_UNIT	11
 extern PtWeatherState g_PtWeather;
 
 // GLSL shared by the device and caster shaders: screen vertex (x, y pixels, z, rhw)

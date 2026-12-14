@@ -216,6 +216,12 @@ int WarpCastleField( int MasterClan , int *dx, int *dz );
 
 
 
+// Christmas (server.ini *ENABLE_CHRISTMAS; the client hears it at login): Ricarten and Pillai
+// load their Christmas maps (<name>_xmas.smd beside the normal one) and it snows there.
+extern int	PtChristmas;
+char *PtFieldStageFile( char *szName );		// the map file to load for a field's szName
+int PtIsChristmasField( sFIELD *lpField );	// a field that has a Christmas map, with Christmas on
+
 extern sFIELD	sField[ FIELD_MAX ];
 extern int	PrisonX;		//감옥위치
 extern int	PrisonZ;		//감옥위치

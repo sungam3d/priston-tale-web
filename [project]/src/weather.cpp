@@ -21,6 +21,7 @@
 // shadows (SunAndMoon below).
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "smlib3d\\smd3d.h"
 #include "smwsock.h"
@@ -62,20 +63,35 @@ struct WxLook {
 	float	Wind;				// world units per second
 	float	Storm;				// lightning: 1 = often
 	float	Sun;				// how much sun / moon gets through: its disc and its shadows
+	// Fog that is not even (ptgfx: PtGfx_WeatherVolume): banks rolling over the land,
+	// and patches of thick fog lying on the ground. Density per world unit inside them;
+	// cover = noise threshold, lower = more of the land covered (0.5: about half).
+	float	Bank, BankTop, BankCover;		// top: how high the thickest banks stand
+	float	Ground, GroundDepth, GroundCover;	// depth: of the thickest patches (a character's knee is ~14)
+	// still ground fog (the snow weathers): small broken patches lying flat, fixed to the
+	// ground (no wind) - the first ground fog, which looked like a white cover
+	float	Still, StillDepth, StillCover;
 };
 static const WxLook s_Looks[WX_KINDS] = {
-	//  tint                      fog colour                 density    rain   snow   wind  storm  sun
-	{ { 1.00f, 1.00f, 1.00f }, { 0.70f, 0.72f, 0.75f }, 0.0f,      0.0f,  0.0f,    0.0f, 0.0f, 1.00f },	// clear
-	{ { 0.84f, 0.85f, 0.89f }, { 0.62f, 0.64f, 0.68f }, 0.00012f,  0.0f,  0.0f,   20.0f, 0.0f, 0.40f },	// cloudy
-	{ { 0.68f, 0.70f, 0.76f }, { 0.50f, 0.53f, 0.58f }, 0.00035f,  0.6f,  0.0f,   40.0f, 0.0f, 0.12f },	// rain
-	{ { 0.50f, 0.52f, 0.60f }, { 0.34f, 0.36f, 0.42f }, 0.0005f,   1.0f,  0.0f,  170.0f, 1.0f, 0.00f },	// storm
-	{ { 0.88f, 0.89f, 0.91f }, { 0.74f, 0.76f, 0.78f }, 0.0016f,   0.0f,  0.0f,    0.0f, 0.0f, 0.35f },	// fog
-	{ { 0.92f, 0.94f, 1.00f }, { 0.82f, 0.85f, 0.90f }, 0.0005f,   0.0f,  0.7f,   25.0f, 0.0f, 0.30f },	// snow
-	{ { 0.80f, 0.83f, 0.90f }, { 0.80f, 0.83f, 0.88f }, 0.0011f,   0.0f,  1.0f,  140.0f, 0.0f, 0.05f },	// blizzard
-	{ { 0.92f, 0.86f, 0.76f }, { 0.78f, 0.67f, 0.50f }, 0.0012f,   0.0f,  0.0f,   60.0f, 0.0f, 0.55f },	// dust haze (desert)
+	//  tint                      fog colour                 density    rain   snow   wind  storm  sun     bank (density top cover)   ground (density depth cover)   still (density depth cover)
+	{ { 1.00f, 1.00f, 1.00f }, { 0.70f, 0.72f, 0.75f }, 0.0f,      0.0f,  0.0f,    0.0f, 0.0f, 1.00f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.0f,  12.0f, 0.40f },	// clear
+	{ { 0.84f, 0.85f, 0.89f }, { 0.62f, 0.64f, 0.68f }, 0.00012f,  0.0f,  0.0f,   20.0f, 0.0f, 0.40f,  0.0f,    200.0f, 0.55f,     0.0f,   12.0f, 0.55f,     0.0f,  12.0f, 0.40f },	// cloudy
+	{ { 0.68f, 0.70f, 0.76f }, { 0.50f, 0.53f, 0.58f }, 0.00028f,  0.6f,  0.0f,   40.0f, 0.0f, 0.12f,  0.0012f, 170.0f, 0.55f,     0.012f, 10.0f, 0.50f,     0.0f,  12.0f, 0.40f },	// rain: mist
+	{ { 0.50f, 0.52f, 0.60f }, { 0.34f, 0.36f, 0.42f }, 0.00042f,  1.0f,  0.0f,  170.0f, 1.0f, 0.00f,  0.0015f, 220.0f, 0.52f,     0.010f, 10.0f, 0.52f,     0.0f,  12.0f, 0.40f },	// storm
+	{ { 0.88f, 0.89f, 0.91f }, { 0.74f, 0.76f, 0.78f }, 0.00055f,  0.0f,  0.0f,    0.0f, 0.0f, 0.35f,  0.0045f, 240.0f, 0.42f,     0.035f, 16.0f, 0.42f,     0.0f,  12.0f, 0.40f },	// fog
+	{ { 0.92f, 0.94f, 1.00f }, { 0.82f, 0.85f, 0.90f }, 0.00038f,  0.0f,  0.7f,   25.0f, 0.0f, 0.30f,  0.0015f, 200.0f, 0.50f,     0.0f,   12.0f, 0.55f,     0.06f, 12.0f, 0.40f },	// snow
+	{ { 0.80f, 0.83f, 0.90f }, { 0.80f, 0.83f, 0.88f }, 0.0006f,   0.0f,  1.0f,  140.0f, 0.0f, 0.05f,  0.004f,  300.0f, 0.40f,     0.0f,   14.0f, 0.45f,     0.06f, 12.0f, 0.40f },	// blizzard
+	{ { 0.92f, 0.86f, 0.76f }, { 0.78f, 0.67f, 0.50f }, 0.0007f,   0.0f,  0.0f,   60.0f, 0.0f, 0.55f,  0.003f,  260.0f, 0.45f,     0.022f, 12.0f, 0.45f,     0.0f,  12.0f, 0.40f },	// dust haze (desert): dust clouds, dust low on the ground
 };
+// how big the fog's shapes are (world units across one tile of its noise): ground
+// fog in big patches a few hundred units across, the still fog in small ones
+#define WX_BANK_TILE	2600.0f
+#define WX_GROUND_TILE	3200.0f
+#define WX_STILL_TILE	900.0f
 
 static WxLook s_Cur = s_Looks[WX_CLEAR];		// eases towards the weather picked
+static double s_BankOfs[2], s_Bank2Ofs[2], s_GroundOfs[2];	// how far the wind has carried the fog (world units)
+static float s_FogNow[3] = { 0.7f, 0.72f, 0.75f };			// the fog's colour this frame (day, lightning)
 static double s_Time, s_LastTime = -1;			// seconds
 static float s_Dt;
 static double s_BoltTime = -100, s_NextBolt = 0, s_ThunderAt = -1;
@@ -115,6 +131,7 @@ static BOOL Indoors()
 static int ServerKind()
 {
 	if ( Indoors() ) return -1;
+	if ( PtIsChristmasField( StageField[lpCurPlayer->OnStageField] ) ) return WX_SNOW;	// *ENABLE_CHRISTMAS: snowy towns
 	int k = ChangingKind();
 	int state = StageField[lpCurPlayer->OnStageField]->State;
 	if ( state==FIELD_STATE_ICE ) {						// it snows there instead
@@ -348,8 +365,27 @@ void PtWeather_Frame( BOOL bIntro )
 		Ease( s_Cur.Wind, t.Wind, k );
 		Ease( s_Cur.Storm, t.Storm, k );
 		Ease( s_Cur.Sun, t.Sun, k );
+		Ease( s_Cur.Bank, t.Bank, k );
+		Ease( s_Cur.BankTop, t.BankTop, k );
+		Ease( s_Cur.BankCover, t.BankCover, k );
+		Ease( s_Cur.Ground, t.Ground, k );
+		Ease( s_Cur.GroundDepth, t.GroundDepth, k );
+		Ease( s_Cur.GroundCover, t.GroundCover, k );
+		Ease( s_Cur.Still, t.Still, k );
+		Ease( s_Cur.StillDepth, t.StillDepth, k );
+		Ease( s_Cur.StillCover, t.StillCover, k );
 	}
 	SunAndMoon();
+
+	// the fog drifts with the wind (turning slowly, as the rain's): banks a little even
+	// in still air, their second layer slower and across, ground fog creeping
+	{
+		float a = (float)( s_Time*0.015 ), speed = 22.0f + 0.45f*s_Cur.Wind;
+		float dx = cosf( a ), dz = sinf( a ), dx2 = cosf( a + 0.7f ), dz2 = sinf( a + 0.7f );
+		s_BankOfs[0] += dx*speed*s_Dt;			s_BankOfs[1] += dz*speed*s_Dt;
+		s_Bank2Ofs[0] += dx2*speed*0.55f*s_Dt;	s_Bank2Ofs[1] += dz2*speed*0.55f*s_Dt;
+		s_GroundOfs[0] += dx*speed*0.25f*s_Dt;	s_GroundOfs[1] += dz*speed*0.25f*s_Dt;
+	}
 
 	// lightning, and its thunder later (sound is slower than light: further = later, quieter)
 	if ( s_Cur.Storm>0.5f && s_Time>=s_NextBolt ) {
@@ -386,7 +422,9 @@ void PtWeather_Frame( BOOL bIntro )
 	static const float flashCol[3] = { 0.85f, 0.9f, 1.05f };
 	for ( int i=0; i<3; i++ ) {
 		tint[i] = s_Cur.Tint[i] + flash*flashCol[i];
-		fog[i] = s_Cur.Fog[i]*day + flash*0.4f*flashCol[i];
+		// fog catches some moonlight: at night it stays a lighter grey than the dark world
+		fog[i] = s_Cur.Fog[i]*( 0.15f + 0.85f*day ) + flash*0.4f*flashCol[i];
+		s_FogNow[i] = fog[i];
 	}
 	PtGfx_WeatherLook( tint, fog, s_Cur.Density );
 }
@@ -469,6 +507,191 @@ void PtWeather_Draw( BOOL bIntro, smSTAGE3D *ground0, smSTAGE3D *ground1 )
 	s.Wind[1] = sinf( a )*s_Cur.Wind;
 	s.Light = 0.4f + 0.6f*Daylight() + 0.5f*FlashAt( s_Time - s_BoltTime )*s_BoltPower;
 	PtGfx_WeatherDraw( &s );
+}
+
+// ---- fog banks and ground fog: the ground under them ----
+// A grid of ground heights around the player (PTFOG_GRID x PTFOG_GRID points
+// PTFOG_CELL apart, about 4000 units across) for the fog lying on the ground. It wraps
+// around: walking on, only the points coming into the square are looked up, nearest
+// first, a budget per frame; a few old ones are looked up again every frame (map areas
+// load and swap). GetHeight gives the highest surface, roofs too: where a point stands
+// far above the lowest point near it (a wall's edge) that lower one is taken, so fog
+// lies at the foot of walls, not on the roofs' edges half way up them.
+#define FOG_N			PTFOG_GRID
+#define FOG_NONE		(-0x7FFFFFFF)
+#define FOG_NEW_BUDGET	900			// new points a frame
+#define FOG_OLD_BUDGET	120			// old points looked up again a frame
+#define FOG_WALL_R		3			// points either side searched for the foot of a wall
+#define FOG_WALL_STEP	60.0f		// higher than that above it: a wall or roof
+
+static float s_FogRaw[FOG_N*FOG_N];			// highest surface - s_FogBase
+static float s_FogGround[FOG_N*FOG_N];		// ground for the fog - s_FogBase (the texture)
+static float s_FogTmp[FOG_N*FOG_N];
+static int s_FogCX[FOG_N*FOG_N], s_FogCZ[FOG_N*FOG_N];	// the grid point each entry holds
+static int s_FogOrder[FOG_N*FOG_N];			// grid offsets, nearest first
+static BOOL s_FogInit;
+static double s_FogBase;
+static smSTAGE3D *s_FogStage[2];
+static int s_FogRefresh;
+
+static int FogMod( int v ) { return v & ( FOG_N - 1 ); }		// FOG_N is a power of two
+
+static int FogOrderCmp( const void *a, const void *b )
+{
+	int ia = *(const int *)a, ib = *(const int *)b;
+	int ax = ia%FOG_N - FOG_N/2, az = ia/FOG_N - FOG_N/2, bx = ib%FOG_N - FOG_N/2, bz = ib/FOG_N - FOG_N/2;
+	return ( ax*ax + az*az ) - ( bx*bx + bz*bz );
+}
+
+static float FogSample( smSTAGE3D *g0, smSTAGE3D *g1, int cx, int cz, float fallback )
+{
+	int y;
+	const int step = (int)( PTFOG_CELL*fONE );
+	if ( !GroundAt( g0, g1, cx*step, cz*step, &y ) ) return fallback;
+	return (float)( (double)y/fONE - s_FogBase );
+}
+
+#define FOG_BUMP_R		2			// narrower than 2*R+1 points (160 units): a lamp post's base, a crate
+#define FOG_BUMP_STEP	90.0f		// and lower than that: the fog lies on the ground round it, not on top
+
+static float s_FogOpen[FOG_N*FOG_N];
+static float s_FogUpload[FOG_N*FOG_N*2];
+
+// lowest (bMax FALSE) or highest value within r points along x, then along z: src -> dst
+static void FogMinMax( const float *src, float *dst, int r, BOOL bMax )
+{
+	for ( int z=0; z<FOG_N; z++ )
+		for ( int x=0; x<FOG_N; x++ ) {
+			float m = src[z*FOG_N + x];
+			for ( int k=-r; k<=r; k++ ) { float v = src[z*FOG_N + FogMod( x+k )]; if ( bMax ? v>m : v<m ) m = v; }
+			s_FogTmp[z*FOG_N + x] = m;
+		}
+	for ( int z=0; z<FOG_N; z++ )
+		for ( int x=0; x<FOG_N; x++ ) {
+			float m = s_FogTmp[z*FOG_N + x];
+			for ( int k=-r; k<=r; k++ ) { float v = s_FogTmp[FogMod( z+k )*FOG_N + x]; if ( bMax ? v>m : v<m ) m = v; }
+			dst[z*FOG_N + x] = m;
+		}
+}
+
+// The ground for the fog from the highest surfaces:
+// 1. small low things are taken away (lowest within FOG_BUMP_R, then the highest of those:
+//    slopes, steps and wide floors keep their height). Without it the fog lay on the box
+//    round a lamp post's foot and left a square hole in the snow round it.
+// 2. where a point stands a wall above the lowest point within FOG_WALL_R, that one is taken
+static void FogErode()
+{
+	FogMinMax( s_FogRaw, s_FogGround, FOG_BUMP_R, FALSE );
+	FogMinMax( s_FogGround, s_FogOpen, FOG_BUMP_R, TRUE );
+	for ( int i=0; i<FOG_N*FOG_N; i++ )
+		if ( s_FogRaw[i] - s_FogOpen[i] >= FOG_BUMP_STEP ) s_FogOpen[i] = s_FogRaw[i];	// tall: the wall rule below
+	FogMinMax( s_FogOpen, s_FogGround, FOG_WALL_R, FALSE );
+	for ( int i=0; i<FOG_N*FOG_N; i++ ) {
+		float r = s_FogOpen[i], m = s_FogGround[i];
+		s_FogGround[i] = r - m > FOG_WALL_STEP ? m : r;
+		// the texture: r that ground, g the surface itself. The shader takes, at each pixel,
+		// the ones of either that lie at the pixel's own height - a bridge keeps its snow
+		// (the wall rule puts its ground down at the water), the foot of a wall its own
+		s_FogUpload[i*2] = s_FogGround[i];
+		s_FogUpload[i*2 + 1] = s_FogRaw[i];
+	}
+}
+
+// keeps the grid around (px, pz); py: the player's height. TRUE: it changed.
+static BOOL UpdateFogGrid( smSTAGE3D *g0, smSTAGE3D *g1, double px, double py, double pz )
+{
+	BOOL changed = FALSE;
+	if ( !s_FogInit ) {
+		for ( int i=0; i<FOG_N*FOG_N; i++ ) { s_FogOrder[i] = i; s_FogCX[i] = s_FogCZ[i] = FOG_NONE; s_FogRaw[i] = 0; }
+		qsort( s_FogOrder, FOG_N*FOG_N, sizeof(int), FogOrderCmp );
+		s_FogBase = py;
+		s_FogInit = TRUE;
+		changed = TRUE;
+	}
+	if ( fabs( py - s_FogBase ) > 1500 ) {				// far from the base: keep the numbers small (half floats)
+		float d = (float)( s_FogBase - py );
+		for ( int i=0; i<FOG_N*FOG_N; i++ ) s_FogRaw[i] += d;
+		s_FogBase = py;
+		changed = TRUE;
+	}
+	if ( g0!=s_FogStage[0] || g1!=s_FogStage[1] ) {		// other map areas: look everything up again (old heights meanwhile)
+		s_FogStage[0] = g0; s_FogStage[1] = g1;
+		for ( int i=0; i<FOG_N*FOG_N; i++ ) s_FogCX[i] = s_FogCZ[i] = FOG_NONE;
+	}
+	float fallback = (float)( py - s_FogBase );
+	int pcx = (int)floor( px/PTFOG_CELL ), pcz = (int)floor( pz/PTFOG_CELL );
+	int budget = FOG_NEW_BUDGET;
+	for ( int k=0; k<FOG_N*FOG_N && budget>0; k++ ) {
+		int o = s_FogOrder[k];
+		int cx = pcx + o%FOG_N - FOG_N/2, cz = pcz + o/FOG_N - FOG_N/2;
+		int i = FogMod( cz )*FOG_N + FogMod( cx );
+		if ( s_FogCX[i]==cx && s_FogCZ[i]==cz ) continue;
+		s_FogRaw[i] = FogSample( g0, g1, cx, cz, fallback );
+		s_FogCX[i] = cx; s_FogCZ[i] = cz;
+		budget--;
+		changed = TRUE;
+	}
+	for ( int n=0; n<FOG_OLD_BUDGET; n++ ) {
+		int i = s_FogRefresh;
+		s_FogRefresh = ( s_FogRefresh + 1 ) % ( FOG_N*FOG_N );
+		if ( s_FogCX[i]==FOG_NONE ) continue;
+		float v = FogSample( g0, g1, s_FogCX[i], s_FogCZ[i], fallback );
+		if ( fabsf( v - s_FogRaw[i] ) > 0.5f ) { s_FogRaw[i] = v; changed = TRUE; }
+	}
+	if ( changed ) FogErode();
+	return changed;
+}
+
+static float FogGroundAt( double x, double z, float fallback )
+{
+	int cx = (int)floor( x/PTFOG_CELL + 0.5 ), cz = (int)floor( z/PTFOG_CELL + 0.5 );
+	int i = FogMod( cz )*FOG_N + FogMod( cx );
+	return s_FogCX[i]==cx && s_FogCZ[i]==cz ? s_FogGround[i] : fallback;
+}
+
+void PtWeather_WorldBegin( BOOL bIntro, double camX, double camY, double camZ, smSTAGE3D *ground0, smSTAGE3D *ground1 )
+{
+#ifdef PT_WEB
+	// the page can turn them off (Module.ptFogBanks = false), to compare
+	static int s_Allowed = 1;
+	static double s_Asked = -10;
+	if ( s_Time - s_Asked > 1.0 ) {
+		s_Asked = s_Time;
+		s_Allowed = EM_ASM_INT({ return Module['ptFogBanks']===false ? 0 : 1; });
+	}
+	if ( !s_Allowed ) { PtGfx_WeatherVolume( NULL ); return; }
+#endif
+	if ( ( s_Cur.Bank<1e-5f && s_Cur.Ground<1e-4f && s_Cur.Still<1e-4f ) || ( !ground0 && !ground1 ) || ( !bIntro && Indoors() ) ) {
+		PtGfx_WeatherVolume( NULL );
+		return;
+	}
+	// the grid around the player (the intro: the camera)
+	double px = camX, py = camY, pz = camZ;
+	if ( !bIntro && lpCurPlayer ) { px = (double)lpCurPlayer->pX/fONE; py = (double)lpCurPlayer->pY/fONE; pz = (double)lpCurPlayer->pZ/fONE; }
+	else {
+		int y;
+		if ( GroundAt( ground0, ground1, (int)( camX*fONE ), (int)( camZ*fONE ), &y ) ) py = (double)y/fONE;
+	}
+	BOOL changed = UpdateFogGrid( ground0, ground1, px, py, pz );
+
+	PtFogVolume v;
+	memset( &v, 0, sizeof(v) );
+	v.Cam[0] = camX; v.Cam[1] = camY; v.Cam[2] = camZ;
+	v.Bank[0] = s_Cur.Bank; v.Bank[1] = s_Cur.BankTop; v.Bank[2] = s_Cur.BankCover; v.Bank[3] = WX_BANK_TILE;
+	v.Ground[0] = s_Cur.Ground; v.Ground[1] = s_Cur.GroundDepth; v.Ground[2] = s_Cur.GroundCover; v.Ground[3] = WX_GROUND_TILE;
+	v.Still[0] = s_Cur.Still; v.Still[1] = s_Cur.StillDepth; v.Still[2] = s_Cur.StillCover; v.Still[3] = WX_STILL_TILE;
+	for ( int i=0; i<2; i++ ) { v.BankOfs[i] = s_BankOfs[i]; v.Bank2Ofs[i] = s_Bank2Ofs[i]; v.GroundOfs[i] = s_GroundOfs[i]; }
+	// ground fog a little lighter than the air above it (the world's fog colour already
+	// follows the day and lightning)
+	for ( int i=0; i<3; i++ ) { float c = s_FogNow[i]*1.06f + 0.015f; v.GroundColor[i] = c>1 ? 1 : c; }
+	v.GridCentre[0] = px; v.GridCentre[1] = pz;
+	v.Heights = s_FogUpload;
+	v.bHeightsChanged = changed;
+	v.HeightBase = s_FogBase;
+	// where the player stands (the ground fog thins on what is well above it: roofs). Not
+	// the grid's ground: on a bridge that is the water, and the bridge's snow faded out.
+	v.CamGround = !bIntro && lpCurPlayer ? py : s_FogBase + FogGroundAt( camX, camZ, FogGroundAt( px, pz, (float)( py - s_FogBase ) ) );
+	PtGfx_WeatherVolume( &v );
 }
 
 #endif

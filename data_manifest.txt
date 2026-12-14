@@ -30409,3 +30409,5 @@ char/monster/WLord/WLord1.smb	2228844	8f0a1afa35ca3592
 char/monster/WLord/WLord1.smd	265720	081b41639e016a0f
 char/monster/WLord/WLord_2.TGA	1048620	65a3c5796ee7d7c4
 char/monster/WLord/WLord_3.TGA	262188	9c2e3422575e303e
+Field/forever-fall/pilai_xmas.smd	5399418	aa7a0c0db7e63d26
+Field/Ricarten/village-2_xmas.smd	5683845	f6e8e2a736d21f69
