@@ -30411,3 +30411,5 @@ char/monster/WLord/WLord_2.TGA	1048620	65a3c5796ee7d7c4
 char/monster/WLord/WLord_3.TGA	262188	9c2e3422575e303e
 Field/forever-fall/pilai_xmas.smd	5400230	05fd6bf320a150d9
 Field/Ricarten/village-2_xmas.smd	5686057	997c40d4c56da9a5
+char/monster/Monskeleton/SkeletonXMAS.smd	215552	f2989db1d19a6bcd
+char/monster/Monskeleton/xmashat.bmp	196664	6cc509cfe1f0d6bc

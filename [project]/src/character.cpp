@@ -7392,6 +7392,98 @@ enum { TP_PHANTOM, TP_DAGGER_L, TP_VAMB_L, TP_DAGGER_HIP_R, TP_DAGGER_HIP_L, TP_
 
 static int ToolPosAngle( int deg ) { return ( ( deg%360 + 360 )%360 * ANGLE_360/360 ) & ANGCLIP; }
 
+// *ENABLE_CHRISTMAS: a Santa hat on every monster's and NPC's head.
+// The hat is the costume helmet of the Christmas skeleton (from the PT-EU client), loaded on
+// its own from that model. Its points are stored relative to the skeleton's head bone
+// (Bip01 Head: x runs up the head). Each model's head is measured once from its own skin:
+// the points that hang on its head bone give the top of the head and how wide and deep it is.
+// The hat is scaled from the skeleton's skull (top at 8.8, 8.5 wide, 6.4 deep) to that and
+// sat on top. Models with no head bone get none.
+extern int PtChristmas;
+extern smPAT3D *smReadModel( char *file , char *szModelName );
+#define XMAS_HAT_FILE	"char\\monster\\Monskeleton\\SkeletonXMAS.smd"
+#define XMAS_HAT_NODE	"Cl_Costume_xmas01_Helmet_1"
+static smPAT3D *XmasHatPat()
+{
+	static smPAT3D *s_Hat;
+	static int s_Tried;
+	if ( !s_Tried ) {
+		s_Tried = 1;
+		smASE_SetPhysique( NULL );					// a plain model: its points stay relative to the head
+		s_Hat = smReadModel( XMAS_HAT_FILE, XMAS_HAT_NODE );
+		if ( s_Hat && s_Hat->smMaterialGroup ) s_Hat->smMaterialGroup->ReadTextures();
+		if ( !s_Hat ) printf( "[xmas] hat model not loaded (%s)\n", XMAS_HAT_FILE );
+	}
+	return s_Hat;
+}
+
+// the hat's place on one body model's head bone (scale and offset), worked out once per model
+struct XmasHatFit { smPAT3D *pat; int nObj; smMATRIX off; };
+static XmasHatFit s_HatFit[512];
+static int s_nHatFit;
+
+static void XmasHatOffset( smPAT3D *body, smMATRIX &off )
+{
+	for ( int i=0; i<s_nHatFit; i++ )
+		if ( s_HatFit[i].pat==body && s_HatFit[i].nObj==body->nObj3d ) { off = s_HatFit[i].off; return; }
+
+	float x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+	int n = 0;
+	for ( int o=0; o<body->nObj3d; o++ ) {
+		smOBJ3D *obj = body->obj3d[o];
+		if ( !obj || !obj->Physique || !obj->Vertex ) continue;
+		for ( int v=0; v<obj->nVertex; v++ ) {
+			smOBJ3D *b = obj->Physique[v];
+			if ( !b || lstrcmpi( b->NodeName, "Bip01 Head" )!=0 ) continue;
+			float x = obj->Vertex[v].x/256.0f, y = obj->Vertex[v].y/256.0f, z = obj->Vertex[v].z/256.0f;
+			if ( x>x1 ) x1 = x;
+			if ( y<y0 ) y0 = y;
+			if ( y>y1 ) y1 = y;
+			if ( z<z0 ) z0 = z;
+			if ( z>z1 ) z1 = z;
+			n++;
+		}
+	}
+	// the skeleton's skull: the hat as it sat there
+	float s = 1.0f, ax = 8.8f, ay = 0.25f, az = 0.0f;
+	if ( n>=4 ) {
+		s = ( ( y1 - y0 ) + ( z1 - z0 ) )/( 8.5f + 6.4f );
+		if ( s<0.3f ) s = 0.3f;
+		if ( s>8.0f ) s = 8.0f;
+		ax = x1; ay = ( y0 + y1 )*0.5f; az = ( z0 + z1 )*0.5f;
+	}
+	smIdentityMatrix( off );
+	off._11 = off._22 = off._33 = (int)( s*fONE );
+	off._41 = (int)( ( ax - 8.8f*s )*fONE );
+	off._42 = (int)( ( ay - 0.25f*s )*fONE );
+	off._43 = (int)( az*fONE );
+	if ( s_nHatFit<512 ) {
+		s_HatFit[s_nHatFit].pat = body;
+		s_HatFit[s_nHatFit].nObj = body->nObj3d;
+		s_HatFit[s_nHatFit].off = off;
+		s_nHatFit++;
+	}
+}
+
+// drawn right after the body (its bones are posed for this frame)
+static void DrawXmasHat( smPAT3D *anim, smPAT3D *body, POINT3D *lpPosi, POINT3D *lpAngle, POINT3D *lpCamPosi, POINT3D *lpCamAngle )
+{
+	smPAT3D *hat = XmasHatPat();
+	if ( !hat || !anim || !body ) return;
+	smOBJ3D *bip = anim->GetObjectFromName( "Bip01 Head" );
+	if ( !bip ) return;
+	smMATRIX off;
+	XmasHatOffset( body, off );
+	hat->LinkParentObject( anim, bip );
+	hat->SetPosi( lpPosi, lpAngle );
+	hat->Frame = -1;
+	for ( int cnt=0; cnt<hat->nObj3d; cnt++ )
+		smMatrixMult( hat->obj3d[cnt]->mWorld, off, bip->mWorld );
+	hat->RenderD3D( lpCamPosi, lpCamAngle );
+	hat->LinkParentObject( 0,0 );
+	hat->TmLastFrame = -1;
+}
+
 // pat drawn on the place's bone with its offset; the body's bones are posed for this frame
 // already (the body is drawn first). FALSE: no such bone on this skeleton.
 static int RenderToolAtPlace( smPAT3D *AnimPat, smPAT3D *pat, int place, smCHARTOOL *lpTool,
@@ -7867,6 +7959,11 @@ int smCHAR::Draw()
 		}
 		//######################################################################################
 	}
+
+	// *ENABLE_CHRISTMAS: monsters and NPCs wear a Santa hat (grows with an enlarged monster:
+	// the size scale is still on)
+	if ( RendSucess && PtChristmas && smCharInfo.State!=smCHAR_STATE_USER && PkMode_CharState!=smCHAR_STATE_USER )
+		DrawXmasHat( AnimPattern, Pattern, &Posi, &angle, &CameraPosi, &CameraAngle );
 
 	smRender.ObjectVertexScale = 0;
 
