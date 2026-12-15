@@ -1917,7 +1917,8 @@ INT64 ExpLevelTable[] = {
 //INT64 LevelTableSum = -2044845887;
 //INT64 LevelTableSum = 23422506775620;
 //INT64 LevelTableSum = 1025409293731028;	// levels 1..120
-INT64 LevelTableSum = 506871725618431790;	// levels 1..200 (LevelTable.h)
+//INT64 LevelTableSum = 506871725618431790;	// levels 1..200 (LevelTable.h)
+INT64 LevelTableSum = 540325443303370118;	// levels 1..200 + the level-201 ceiling row (LevelTable.h, 2026-12-15)
 
 
 //경험치 데이타를 반전
@@ -1972,6 +1973,11 @@ int	CheckLevelExp( int Level , INT64 Exp )
 int	GetLevelFromExp( INT64 Exp )
 {
 	int	cnt;
+
+	// At or past the top level's start it IS the top level. Without this a level-200
+	// save fell through to 0 on load (the table used to end with -1 right after
+	// level 200), which reset the stats and rank of PainKill and xSycose.
+	if ( Exp>=ExpLevelTable[CHAR_LEVEL_MAX-1] ) return CHAR_LEVEL_MAX;
 
 	for(cnt=0;cnt<CHAR_LEVEL_MAX;cnt++) {
 		if ( Exp>=ExpLevelTable[cnt] && Exp<ExpLevelTable[cnt+1] ) {
@@ -2040,7 +2046,16 @@ int AddExp( int Exp )
 */
 		mlevel = CHAR_LEVEL_MAX-2;		//98
 
-	if ( exp64<ExpLevelTable[mlevel] ) exp64 += Exp;
+	// EXP grows through the top level up to 1 below the level-201 ceiling row
+	// (99.99%), so a level-200 character can never level again. Before 2026-12-15
+	// EXP stopped at the start of level 199 (ExpLevelTable[mlevel]).
+	{
+		INT64 expCap = ExpLevelTable[CHAR_LEVEL_MAX]-1;
+		if ( exp64<expCap ) {
+			exp64 += Exp;
+			if ( exp64>expCap ) exp64 = expCap;
+		}
+	}
 
 	//나중에 퀘스트 추가 ( 퀘스트를 수행하지 못했을 경우 경험치 증가 못함 )
 	if ( exp64>ExpLevelTable[99] && lpCurPlayer->smCharInfo.ChangeJob<3 ) {

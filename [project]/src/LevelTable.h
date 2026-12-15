@@ -201,3 +201,4 @@
 139743216205936,	//198
 148127809178292,	//199
 157015477728989,	//200
+166436406392728,	//201 - ceiling only: level 200 ends here (EXP is capped 1 below it, CHAR_LEVEL_MAX stays 200)

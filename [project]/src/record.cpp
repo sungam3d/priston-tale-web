@@ -2854,7 +2854,10 @@ int rsRECORD_DBASE::RecvRecordDataFromClient( TRANS_RECORD_DATAS *lpTransRecord 
 		{
 			sExp = exp-tExp;			//보조 획득 경험치
 
-			exp2 = CheckPlayExpTable[TransRecordData.smCharInfo.Level/10];
+			cnt = TransRecordData.smCharInfo.Level/10;		// the table has 15 rows; levels 150+ read past it
+			if ( cnt<0 ) cnt = 0;
+			if ( cnt>14 ) cnt = 14;
+			exp2 = CheckPlayExpTable[cnt];
 
 			if ( rsServerConfig.Event_ExpUp )
 				exp2 = (exp*rsServerConfig.Event_ExpUp)/100;		//경험치업 이벤트일때
