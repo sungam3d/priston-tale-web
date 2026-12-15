@@ -7404,6 +7404,7 @@ extern smPAT3D *smReadModel( char *file , char *szModelName );
 DWORD GetPlayTime_T();			// playsub.cpp
 #define XMAS_HAT_FILE	"char\\monster\\Monskeleton\\SkeletonXMAS.smd"
 #define XMAS_HAT_NODE	"Cl_Costume_xmas01_Helmet_1"
+#define XMAS_HAT_PLAYER_SCALE	0.8f	// players' hats (the Santa Hat item) are this much of the fitted size
 static smPAT3D *XmasHatPat()
 {
 	static smPAT3D *s_Hat;
@@ -7455,6 +7456,9 @@ static void XmasHatOffset( smPAT3D *body, smPAT3D *head, smMATRIX &off )
 		if ( s<0.3f ) s = 0.3f;
 		if ( s>8.0f ) s = 8.0f;
 		ax = x1; ay = ( y0 + y1 )*0.5f; az = ( z0 + z1 )*0.5f;
+		// players: the head model's hair makes the box bigger than the head, so the hat came
+		// out too big for them
+		if ( head ) s *= XMAS_HAT_PLAYER_SCALE;
 	}
 	smIdentityMatrix( off );
 	off._11 = off._22 = off._33 = (int)( s*fONE );
