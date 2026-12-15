@@ -972,6 +972,9 @@ sITEM sItem[MAX_ITEM] = {
 		// 장별 - 수박 아이템
 		{sinSP1|sin42  ,"\274\366\271\332"				,"SP142",  ITEMSIZE*1, ITEMSIZE*1,"Event",ITEM_CLASS_ECORE,"SP142" ,0,SIN_SOUND_Armlet},
 
+		// the Santa Hat (*ENABLE_CHRISTMAS drop): 24 hours of the helper's blessing, worn on the head
+		{sinSP1|sin70  ,"Santa Hat"				,"SP170",  ITEMSIZE*2, ITEMSIZE*2,"Event",ITEM_CLASS_ECORE,"SP170" ,0,SIN_SOUND_Armlet},
+
 		// 장별 - 영화 혈투
 		{sinSP1|sin60  ,"\277\265"			,"SP160",  ITEMSIZE, ITEMSIZE,"Event",ITEM_CLASS_ECORE,"SP160" ,0,SIN_SOUND_Armlet},
 		{sinSP1|sin61  ,"\310\255"			,"SP161",  ITEMSIZE, ITEMSIZE,"Event",ITEM_CLASS_ECORE,"SP161" ,0,SIN_SOUND_Armlet},

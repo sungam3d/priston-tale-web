@@ -145,6 +145,10 @@ void cHaPremiumItem::init()
 	UpKeepItemTGAImage[BEGINNER_BUFF-1]    = BeginnerBuffImage[0];
 	lpUpKeepItemBackImage[BEGINNER_BUFF-1] = lpBeginnerBuffBack[0];
 
+	// the Santa Hat's blessing
+	UpKeepItemTGAImage[XMAS_HAT-1]    = CreateTextureMaterial( "image\\Sinimage\\Premium\\xmashat.tga" ,0 ,0 ,0 ,0 , SMMAT_BLEND_ALPHA );
+	lpUpKeepItemBackImage[XMAS_HAT-1] = LoadDibSurfaceOffscreen( "image\\Sinimage\\Premium\\xmashat_back.bmp" );
+
 	haItemUseDelayFlag = false;
 }
 /*----------------------------------------------------------------------------*
@@ -153,7 +157,7 @@ void cHaPremiumItem::init()
 //왼쪽에 찍일 포지션 좌표값
 int ItemUseLeftPosi[SINUPKEEPITEM_MAX][2]={				// pluto 마나 리듀스 포션 마이트 오브 아웰 버프 찍힐 위치
 	{8,80},{8,116},{8,152},{8,188},{8,224},{8,260},{8,296}, {8, 332},  // 박재원 - 빌링 도우미 펫 추가후 버프 위치 하나 더 추가함. // 장별 - 뱀피릭 커스핏 EX
-	{8,368},{8,404},{8,440},{8,476},{8,512},{8,548}	// one place for every kind (the rest were 0,0)
+	{8,368},{8,404},{8,440},{8,476},{8,512},{8,548},{8,584}	// one place for every kind (the rest were 0,0)
 };																	  // 박재원 - 근력 리듀스 포션 추가
 DWORD dwDelayTime = 0; 
 void cHaPremiumItem::Main()
@@ -171,6 +175,10 @@ void cHaPremiumItem::Main()
 	// the beginner blessing ran out: its HP / MP / absorption go
 	if ( sinBeginnerBuff.Active && GetPlayTime_T()>=sinBeginnerBuff.dwEndTime ) {
 		sinBeginnerBuff.Active = 0;
+		cInvenTory.SetItemToChar();
+	}
+	if ( sinXmasHat.Active && GetPlayTime_T()>=sinXmasHat.dwEndTime ) {		// the Santa Hat's too
+		sinXmasHat.Active = 0;
 		cInvenTory.SetItemToChar();
 	}
 
@@ -271,6 +279,12 @@ void cHaPremiumItem::Main()
 						else
 							UpKeepItem[i].IconTime[0] = UpKeepItem[i].IconTime[1];	// ended: hide
 						break;
+					case nsPremiumItem::XMAS_HAT:			// the Santa Hat's blessing
+						if( sinXmasHat.Active )
+							UpKeepItem[i].IconTime[0] = NowTime;
+						else
+							UpKeepItem[i].IconTime[0] = UpKeepItem[i].IconTime[1];	// ended: hide
+						break;
 				}
 			}
 		}
@@ -359,7 +373,7 @@ void cHaPremiumItem::DrawUp()
 			dsDrawTexImage( UpKeepItemTGAImage[UpKeepItem[i].TGAImageNumber-1] ,UpKeepItem[i].PosiX,UpKeepItem[i].PosiY, 32, 32 , UpKeepItem[i].Alpha );  //좌측 
 			
 			if(UpKeepItem[i].Infoflag == true){
-				if ( UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF )
+				if ( UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF || UpKeepItem[i].TGAImageNumber==nsPremiumItem::XMAS_HAT )
 					InfoBox(UpKeepItem[i].PosiX+30,UpKeepItem[i].PosiY,14,10);	// name + 6 lines
 				else
 					InfoBox(UpKeepItem[i].PosiX+30,UpKeepItem[i].PosiY,10,6);
@@ -593,8 +607,10 @@ void cHaPremiumItem::DrawUp()
 					break;
 
 				case nsPremiumItem::BEGINNER_BUFF:		// the helper NPCs' blessing: its own length
+				case nsPremiumItem::XMAS_HAT:			// (the Santa Hat's too)
 					{
-						DWORD dwFull = (DWORD)( sinBeginnerBuff.Minutes>0 ? sinBeginnerBuff.Minutes : 60 )*60;
+						const sBEGINNER_BUFF &b = UpKeepItem[i].TGAImageNumber==nsPremiumItem::XMAS_HAT ? sinXmasHat : sinBeginnerBuff;
+						DWORD dwFull = (DWORD)( b.Minutes>0 ? b.Minutes : 60 )*60;
 						if ( dwCurrentTime>dwFull ) dwCurrentTime = dwFull;
 						MinLen = 32-(int)( dwCurrentTime/(dwFull/32) );
 						if ( MinLen<0 ) MinLen = 0;
@@ -1654,20 +1670,23 @@ int cHaPremiumItem::DrawText()
 				dsTextLineOut(hdc,UpKeepItem[i].PosiX+50,UpKeepItem[i].PosiY+20,UpKeepItem[i].Id,strlen(UpKeepItem[i].Id));
 				SelectObject( hdc, sinFont);
 				SetTextColor( hdc, RGB(50,250,50) );
-				if ( UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF ) {
-					// the helper NPCs' blessing: EXP, HP, MP, absorption, time left
+				if ( UpKeepItem[i].TGAImageNumber==nsPremiumItem::BEGINNER_BUFF || UpKeepItem[i].TGAImageNumber==nsPremiumItem::XMAS_HAT ) {
+					// the helper NPCs' blessing (or the Santa Hat's): EXP, HP, MP, absorption, time left
+					const sBEGINNER_BUFF &b = UpKeepItem[i].TGAImageNumber==nsPremiumItem::XMAS_HAT ? sinXmasHat : sinBeginnerBuff;
 					int x = UpKeepItem[i].PosiX+50, y = UpKeepItem[i].PosiY+20;
-					wsprintf( strBuff , "%d%% EXP Boost" , sinBeginnerBuff.Exp );
+					wsprintf( strBuff , "%d%% EXP Boost" , b.Exp );
 					dsTextLineOut( hdc , x , y+18 , strBuff , strlen(strBuff) );
-					wsprintf( strBuff , "HP : %d Increase" , sinBeginnerBuff.HP );
+					wsprintf( strBuff , "HP : %d Increase" , b.HP );
 					dsTextLineOut( hdc , x , y+34 , strBuff , strlen(strBuff) );
-					wsprintf( strBuff , "MP : %d Increase" , sinBeginnerBuff.MP );
+					wsprintf( strBuff , "MP : %d Increase" , b.MP );
 					dsTextLineOut( hdc , x , y+50 , strBuff , strlen(strBuff) );
-					wsprintf( strBuff , "Absorption : %d Increase" , sinBeginnerBuff.Absorb );
+					wsprintf( strBuff , "Absorption : %d Increase" , b.Absorb );
 					dsTextLineOut( hdc , x , y+66 , strBuff , strlen(strBuff) );
-					wsprintf( strBuff , "Drop Rate : %d%% Increase" , sinBeginnerBuff.Drop );
+					wsprintf( strBuff , "Drop Rate : %d%% Increase" , b.Drop );
 					dsTextLineOut( hdc , x , y+82 , strBuff , strlen(strBuff) );
-					wsprintf( strBuff , "Remaining Time : %dMin" , (int)((UpKeepItem[i].IconTime[1]-UpKeepItem[i].IconTime[0])/60) );
+					int Min = (int)((UpKeepItem[i].IconTime[1]-UpKeepItem[i].IconTime[0])/60);
+					if ( Min>=120 ) wsprintf( strBuff , "Remaining Time : %dh %02dm" , Min/60 , Min%60 );
+					else wsprintf( strBuff , "Remaining Time : %dMin" , Min );
 					dsTextLineOut( hdc , x , y+98 , strBuff , strlen(strBuff) );
 					SelectObject( hdc, sinBoldFont);
 					SetTextColor( hdc, RGB(255,255,255) );
@@ -1973,6 +1992,68 @@ void sinBeginnerBuff_Set( int Secs , DWORD Info , DWORD HpMp , DWORD Absorb )
 	wsprintf( szName , "%s's %s blessing" , szHelper[Helper] , szTier[Tier] );
 	chaPremiumitem.SetUpKeepItem( nsPremiumItem::BEGINNER_BUFF , (DWORD)Secs , true , szName , sinBeginnerBuff.Exp );
 	haCastleSkillUseFlag = 0;		// (SetUpKeepItem's flag for items used from the bag)
+
+	cInvenTory.SetItemToChar();
+}
+
+/*----------------------------------------------------------------------------*
+*	The Santa Hat's blessing (the server: rsXmasHat_*, OnSever.cpp): the helper's blessing
+*	fields, for 24 hours. While it lasts the player wears the hat: smCHAR_INFO dwXmasHat_T
+*	(the end, time_t) goes to the other players with the character info (character.cpp
+*	draws it). In game (bInGame) lpCurPlayer gets it here; at login record.cpp sets it.
+*-----------------------------------------------------------------------------*/
+sBEGINNER_BUFF sinXmasHat = { 0 };
+
+int sinXmasHat_On()
+{
+	return sinXmasHat.Active && GetPlayTime_T()<sinXmasHat.dwEndTime;
+}
+
+int ReformCharForm();							// playsub.cpp
+int SendSetObjectSerial( DWORD dwObjectSerial );	// netplay.cpp
+
+static void sinXmasHat_Wear( DWORD dwEnd )
+{
+	if ( !lpCurPlayer || lpCurPlayer->smCharInfo.dwXmasHat_T==dwEnd ) return;
+	lpCurPlayer->smCharInfo.dwXmasHat_T = dwEnd;
+	lpCurPlayer->smCharInfo.bUpdateInfo[0]++;		// the others ask for the new character info
+	ReformCharForm();
+	SendSetObjectSerial( lpCurPlayer->dwObjectSerial );
+}
+
+void sinXmasHat_Set( int Secs , DWORD Info , DWORD HpMp , DWORD Absorb , int bInGame )
+{
+	int i;
+	for ( i = 0; i < SINUPKEEPITEM_MAX; i++ ) {
+		if ( chaPremiumitem.UpKeepItem[i].TGAImageNumber==nsPremiumItem::XMAS_HAT ) {
+			chaPremiumitem.UpKeepItem[i].Visible = false;
+			chaPremiumitem.UpKeepItem[i].TGAImageNumber = 0;
+		}
+	}
+
+	int Tier = (Info>>8)&0xFF;
+	if ( Secs<=0 || Tier<1 || Tier>3 ) {
+		int was = sinXmasHat.Active;
+		memset( &sinXmasHat , 0 , sizeof(sinXmasHat) );
+		if ( bInGame ) sinXmasHat_Wear( 0 );
+		if ( was ) cInvenTory.SetItemToChar();
+		return;
+	}
+
+	sinXmasHat.Helper  = Info&0xFF;
+	sinXmasHat.Tier    = Tier;
+	sinXmasHat.Exp     = (Info>>16)&0xFF;
+	sinXmasHat.Drop    = (Info>>24)&0xFF;
+	sinXmasHat.HP      = HpMp&0xFFFF;
+	sinXmasHat.MP      = (HpMp>>16)&0xFFFF;
+	sinXmasHat.Absorb  = Absorb&0xFFFF;
+	sinXmasHat.Minutes = (Absorb>>16)&0xFFFF;
+	sinXmasHat.dwEndTime = GetPlayTime_T()+Secs;
+	sinXmasHat.Active  = 1;
+
+	chaPremiumitem.SetUpKeepItem( nsPremiumItem::XMAS_HAT , (DWORD)Secs , true , "Santa Hat blessing" , sinXmasHat.Exp );
+	haCastleSkillUseFlag = 0;
+	if ( bInGame ) sinXmasHat_Wear( sinXmasHat.dwEndTime );
 
 	cInvenTory.SetItemToChar();
 }

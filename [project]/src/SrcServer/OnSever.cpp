@@ -9351,6 +9351,8 @@ int rsOpen_MonsterItemExp( smCHAR *lpChar , rsPLAYINFO *lprsPlayInfo  )
 	}
 
 
+	rsXmasHat_Drop( lprsPlayInfo , lpChar );		// *ENABLE_CHRISTMAS: now and then a Santa Hat
+
 	if ( lprsPlayInfo->BadPlayer ) {
 		//배드 플레이어 등록되면 몬스터를 죽일수록 경험치 획득비율이 감소 (최하 10%)
 		cnt = lprsPlayInfo->MonsterKillCounter;
@@ -12011,6 +12013,11 @@ int AddNewPlayInfo( smWINSOCK *lpsmSock )
 	rsPlayInfo[cnt].dwBeginnerBuff_HpMp = 0;
 	rsPlayInfo[cnt].dwBeginnerBuff_Absorb = 0;
 	rsPlayInfo[cnt].dwBeginnerBuff_Day = 0;
+
+	rsPlayInfo[cnt].dwXmasHat_Time = 0;						// the Santa Hat's blessing
+	rsPlayInfo[cnt].dwXmasHat_Info = 0;
+	rsPlayInfo[cnt].dwXmasHat_HpMp = 0;
+	rsPlayInfo[cnt].dwXmasHat_Absorb = 0;
 
 	rsPlayInfo[cnt].dwPrimeItem_PackageCode = 0;			//패키지아이템 종류
 
@@ -19093,18 +19100,27 @@ static const sBEGINNER_BUFF_RANGE *rsBeginnerBuff_Range( int Level )
 	return NULL;
 }
 
-// EXP % while the buff lasts (rsOpen_MonsterItemExp, PartySever.cpp)
-int rsBeginnerBuff_ExpUp( rsPLAYINFO *lpPlayInfo )
+// the Santa Hat's blessing (below): the same kind of buff, added to the helper's
+static int rsXmasHat_Info( rsPLAYINFO *lpPlayInfo , int Shift )
 {
-	if ( !lpPlayInfo->dwBeginnerBuff_Time || lpPlayInfo->dwBeginnerBuff_Time<=(DWORD)tServerTime ) return 0;
-	return (lpPlayInfo->dwBeginnerBuff_Info>>16)&0xFF;
+	if ( !lpPlayInfo->dwXmasHat_Time || lpPlayInfo->dwXmasHat_Time<=(DWORD)tServerTime ) return 0;
+	return (lpPlayInfo->dwXmasHat_Info>>Shift)&0xFF;
 }
 
-// drop rate % while the buff lasts: the chance of one more item, as Third Eyes (rsOpen_MonsterItemExp)
+// EXP % while the buffs last (rsOpen_MonsterItemExp, PartySever.cpp): helper + Santa Hat
+int rsBeginnerBuff_ExpUp( rsPLAYINFO *lpPlayInfo )
+{
+	int Hat = rsXmasHat_Info( lpPlayInfo , 16 );
+	if ( !lpPlayInfo->dwBeginnerBuff_Time || lpPlayInfo->dwBeginnerBuff_Time<=(DWORD)tServerTime ) return Hat;
+	return ((lpPlayInfo->dwBeginnerBuff_Info>>16)&0xFF) + Hat;
+}
+
+// drop rate % while the buffs last: the chance of one more item, as Third Eyes (rsOpen_MonsterItemExp)
 int rsBeginnerBuff_DropUp( rsPLAYINFO *lpPlayInfo )
 {
-	if ( !lpPlayInfo->dwBeginnerBuff_Time || lpPlayInfo->dwBeginnerBuff_Time<=(DWORD)tServerTime ) return 0;
-	return (lpPlayInfo->dwBeginnerBuff_Info>>24)&0xFF;
+	int Hat = rsXmasHat_Info( lpPlayInfo , 24 );
+	if ( !lpPlayInfo->dwBeginnerBuff_Time || lpPlayInfo->dwBeginnerBuff_Time<=(DWORD)tServerTime ) return Hat;
+	return ((lpPlayInfo->dwBeginnerBuff_Info>>24)&0xFF) + Hat;
 }
 
 // the buff to the client: at login (rsLoadServerForce's caller) and when it is given
@@ -19182,6 +19198,90 @@ int rsBeginnerBuff_Npc( rsPLAYINFO *lpPlayInfo , smCHAR *lpChar )
 	wsprintf( szMsg , "%s's %s blessing is upon you for %d minutes. Visit me again tomorrow!" ,
 		BeginnerBuffHelper[lpRange->Helper] , BeginnerBuffTier[Tier] , BeginnerBuffMinutes[Tier] );
 	rsBeginnerBuff_Say( lpPlayInfo , lpChar , szMsg );
+	return TRUE;
+}
+
+/*----------------------------------------------------------------------------*
+*	The Santa Hat (sinSP1|sin70, OpenItem SP170.txt): a rare drop from every monster while
+*	*ENABLE_CHRISTMAS is on. Used from the bag it gives the helper NPCs' kind blessing of the
+*	player's level range (EXP, drop rate, HP / MP / absorption) for 24 hours, and the player
+*	wears a Santa hat (smCHAR_INFO dwXmasHat_T, set by the client so the others see it).
+*	It adds to the helper's blessing: with both, every bonus counts twice.
+*	Kept in sGAME_SAVE_INFO dwXmasHat_* (the client's copy is never trusted).
+*-----------------------------------------------------------------------------*/
+#define XMAS_HAT_TIER		0				// the helper's kind blessing (0 kind, 1 grand, 2 divine)
+#define XMAS_HAT_MINUTES	(24*60)
+#define XMAS_HAT_DROP		20				// in 10000 kills (0.2%)
+
+// the hat's blessing to the client: when it is put on (at login the client reads the save)
+int rsXmasHat_Send( rsPLAYINFO *lpPlayInfo )
+{
+	smTRANS_COMMAND smTransCommand;
+	if ( !lpPlayInfo->lpsmSock ) return FALSE;
+
+	ZeroMemory( &smTransCommand , sizeof(smTransCommand) );
+	smTransCommand.size = sizeof( smTRANS_COMMAND );
+	smTransCommand.code = smTRANSCODE_XMAS_HAT;
+	if ( lpPlayInfo->dwXmasHat_Time>(DWORD)tServerTime ) {
+		smTransCommand.WParam = lpPlayInfo->dwXmasHat_Time-(DWORD)tServerTime;
+		smTransCommand.LParam = lpPlayInfo->dwXmasHat_Info;
+		smTransCommand.SParam = lpPlayInfo->dwXmasHat_HpMp;
+		smTransCommand.EParam = lpPlayInfo->dwXmasHat_Absorb;
+	}
+	lpPlayInfo->lpsmSock->Send( (char *)&smTransCommand , smTransCommand.size , TRUE );
+	return TRUE;
+}
+
+// the player used a Santa Hat from the bag (the throw-to-use packet, after its checks)
+int rsXmasHat_Use( rsPLAYINFO *lpPlayInfo )
+{
+	char szMsg[256];
+	int Level = lpPlayInfo->smCharInfo.Level;
+	if ( Level<BeginnerBuffRanges[0].MinLevel ) Level = BeginnerBuffRanges[0].MinLevel;
+	if ( Level>BeginnerBuffRanges[BEGINNER_BUFF_RANGES-1].MaxLevel ) Level = BeginnerBuffRanges[BEGINNER_BUFF_RANGES-1].MaxLevel;
+	const sBEGINNER_BUFF_RANGE *lpRange = rsBeginnerBuff_Range( Level );
+	if ( !lpRange ) return FALSE;
+
+	int Tier = XMAS_HAT_TIER;
+	lpPlayInfo->dwXmasHat_Time   = (DWORD)tServerTime+XMAS_HAT_MINUTES*60;
+	lpPlayInfo->dwXmasHat_Info   = lpRange->Helper|((Tier+1)<<8)|(BeginnerBuffExp[Tier]<<16)|(BeginnerBuffDrop<<24);
+	lpPlayInfo->dwXmasHat_HpMp   = lpRange->HP[Tier]|(lpRange->MP[Tier]<<16);
+	lpPlayInfo->dwXmasHat_Absorb = lpRange->Absorb[Tier]|(XMAS_HAT_MINUTES<<16);
+	rsXmasHat_Send( lpPlayInfo );
+
+	wsprintf( szMsg , "> Ho ho ho! The Santa Hat gives you %s's %s blessing for 24 hours." ,
+		BeginnerBuffHelper[lpRange->Helper] , BeginnerBuffTier[Tier] );
+	rsBeginnerBuff_Say( lpPlayInfo , NULL , szMsg );
+	return TRUE;
+}
+
+// a monster died (rsOpen_MonsterItemExp): now and then a Santa Hat falls for its killer
+int rsXmasHat_Drop( rsPLAYINFO *lpPlayInfo , smCHAR *lpChar )
+{
+	if ( !PtChristmas || !lpChar->lpExt1 || (rand()%10000)>=XMAS_HAT_DROP ) return FALSE;
+
+	for ( int cnt=0; cnt<DefaultItemCount; cnt++ ) {
+		if ( DefaultItems[cnt].Item.CODE==(sinSP1|sin70) && !DefaultItems[cnt].Item.UniqueItem ) {
+			psITEM psItem;
+			ZeroMemory( &psItem , sizeof(psItem) );
+			CreateDefItem( &psItem.ItemInfo , &DefaultItems[cnt] );
+			psItem.state = TRUE;
+			STG_ITEMS *lpStgItem = ((STG_AREA *)lpChar->lpExt1)->AddItem( &psItem , lpChar->pX>>FLOATNS, lpChar->pY>>FLOATNS, lpChar->pZ>>FLOATNS , TRUE );
+			if ( lpStgItem ) {
+				((STG_AREA *)lpChar->lpExt1)->SendStgItem( lpPlayInfo , lpStgItem );
+				lpStgItem->dwCreateTime += 5000;		// the others see it 5 seconds later
+			}
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// GM /XmasHat - a Santa Hat into the bag (to test it)
+static int GmXmasHat( rsPLAYINFO *lpPlayInfo )
+{
+	rsPutItem( lpPlayInfo , sinSP1|sin70 );
+	rsBeginnerBuff_Say( lpPlayInfo , NULL , "> A Santa Hat is in your bag" );
 	return TRUE;
 }
 
@@ -20966,6 +21066,15 @@ int RecvCommand( rsPLAYINFO *lpPlayInfo , char *szChatCommand )
 		lpBuff = szChatCommand + len;
 		lpBuff = rsGetWord( szCmdBuff , lpBuff );
 		GmBeginnerBuff( lpPlayInfo , szCmdBuff );
+		rsRecordAdminCommand( lpPlayInfo , szChatCommand , 1 );
+		return TRUE;
+	}
+
+	// GM: /XmasHat - a Santa Hat into the bag (GmXmasHat)
+	len = rsCompString( "/XmasHat" , szChatCommand );
+	if ( len && lpPlayInfo->AdminMode && ( DebugServerMode || rsServerConfig.TestSeverMode || rsServerConfig.GmCheats || lpPlayInfo->AdminMode>=4 ) )
+	{
+		GmXmasHat( lpPlayInfo );
 		rsRecordAdminCommand( lpPlayInfo , szChatCommand , 1 );
 		return TRUE;
 	}
@@ -23950,8 +24059,11 @@ pRetry:
 		// 박재원 - 2010 월드컵 이벤트 - 축구공 포션 사용
 		if ( (lpTransItemInfo->Item.CODE&sinITEM_MASK2)==sinSP1 && lpTransItemInfo->Item.PotionCount==100 ) 
 		{
-			if ( CheckItemForm( &lpTransItemInfo->Item )==TRUE ) 
+			if ( CheckItemForm( &lpTransItemInfo->Item )==TRUE )
 			{
+				// the Santa Hat: its blessing for 24 hours
+				if ( lpTransItemInfo->Item.CODE==(sinSP1|sin70) && rsXmasHat_Use( lpPlayInfo ) ) break;
+
 				cnt = rsUseSoccerBallPotionItem( lpTransItemInfo->Item.CODE , lpPlayInfo );
 				if ( cnt==TRUE ) break;
 				if ( cnt==-1 ) 

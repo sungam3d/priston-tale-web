@@ -1984,6 +1984,18 @@ int rsRECORD_DBASE::ResotrRecordData( smCHAR_INFO *lpCharInfo , sITEM *lpItems ,
 	else
 		sinBeginnerBuff_Set( 0 , 0 , 0 , 0 );
 
+	// the Santa Hat's blessing (written by the server); the hat is worn while it lasts
+	PrimeItem_Time = TransRecordData.GameSaveInfo.dwXmasHat_Time ? TransRecordData.GameSaveInfo.dwXmasHat_Time-GetPlayTime_T() : 0;
+	if ( PrimeItem_Time>0 ) {
+		sinXmasHat_Set( PrimeItem_Time , TransRecordData.GameSaveInfo.dwXmasHat_Info ,
+			TransRecordData.GameSaveInfo.dwXmasHat_HpMp , TransRecordData.GameSaveInfo.dwXmasHat_Absorb , FALSE );
+		lpCharInfo->dwXmasHat_T = TransRecordData.GameSaveInfo.dwXmasHat_Time;
+	}
+	else {
+		sinXmasHat_Set( 0 , 0 , 0 , 0 , FALSE );
+		lpCharInfo->dwXmasHat_T = 0;
+	}
+
 	if ( TransRecordData.GameSaveInfo.dwTime_PrimeItem_VampCuspid ) {
 		PrimeItem_Time = TransRecordData.GameSaveInfo.dwTime_PrimeItem_VampCuspid-GetPlayTime_T();
 		if ( PrimeItem_Time>0 ){
@@ -4277,6 +4289,20 @@ int rsLoadServerForce( rsPLAYINFO *lpPlayInfo , sGAME_SAVE_INFO *lpGameSaveInfo 
 		lpPlayInfo->dwBeginnerBuff_Absorb = 0;
 	}
 
+	// the Santa Hat's blessing, while it lasts
+	if ( lpGameSaveInfo->dwXmasHat_Time>(DWORD)tServerTime ) {
+		lpPlayInfo->dwXmasHat_Time   = lpGameSaveInfo->dwXmasHat_Time;
+		lpPlayInfo->dwXmasHat_Info   = lpGameSaveInfo->dwXmasHat_Info;
+		lpPlayInfo->dwXmasHat_HpMp   = lpGameSaveInfo->dwXmasHat_HpMp;
+		lpPlayInfo->dwXmasHat_Absorb = lpGameSaveInfo->dwXmasHat_Absorb;
+	}
+	else {
+		lpPlayInfo->dwXmasHat_Time   = 0;
+		lpPlayInfo->dwXmasHat_Info   = 0;
+		lpPlayInfo->dwXmasHat_HpMp   = 0;
+		lpPlayInfo->dwXmasHat_Absorb = 0;
+	}
+
 	if ( lpGameSaveInfo->dwTime_PrimeItem_VampCuspid>(DWORD)tServerTime )
 		lpPlayInfo->dwTime_PrimeItem_VampCuspid = lpGameSaveInfo->dwTime_PrimeItem_VampCuspid;
 	else
@@ -4453,6 +4479,20 @@ int rsSaveServerForce( rsPLAYINFO *lpPlayInfo , sGAME_SAVE_INFO *lpGameSaveInfo 
 		lpGameSaveInfo->dwBeginnerBuff_Info   = 0;
 		lpGameSaveInfo->dwBeginnerBuff_HpMp   = 0;
 		lpGameSaveInfo->dwBeginnerBuff_Absorb = 0;
+	}
+
+	// the Santa Hat's blessing (the client's copy is never trusted)
+	if ( lpPlayInfo->dwXmasHat_Time>(DWORD)tServerTime ) {
+		lpGameSaveInfo->dwXmasHat_Time   = lpPlayInfo->dwXmasHat_Time;
+		lpGameSaveInfo->dwXmasHat_Info   = lpPlayInfo->dwXmasHat_Info;
+		lpGameSaveInfo->dwXmasHat_HpMp   = lpPlayInfo->dwXmasHat_HpMp;
+		lpGameSaveInfo->dwXmasHat_Absorb = lpPlayInfo->dwXmasHat_Absorb;
+	}
+	else {
+		lpGameSaveInfo->dwXmasHat_Time   = 0;
+		lpGameSaveInfo->dwXmasHat_Info   = 0;
+		lpGameSaveInfo->dwXmasHat_HpMp   = 0;
+		lpGameSaveInfo->dwXmasHat_Absorb = 0;
 	}
 
 	if ( lpPlayInfo->dwTime_PrimeItem_VampCuspid>(DWORD)tServerTime )

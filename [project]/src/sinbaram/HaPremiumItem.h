@@ -25,6 +25,7 @@ namespace nsPremiumItem{
 		VAMPIRIC_CUS_EX   = 12,	 // 장별 - 뱀피릭 커스핏 EX
 		STAMINA_REDUCE_P  = 13, // 박재원 - 근력 리듀스 포션
 		BEGINNER_BUFF     = 14, // the helper NPCs' daily blessing (icon grow-1/2/3 by helper)
+		XMAS_HAT          = 15, // the Santa Hat's blessing (the helper's, for 24 hours)
 		//추후추가
 
 	};
@@ -44,8 +45,14 @@ extern sBEGINNER_BUFF sinBeginnerBuff;
 void sinBeginnerBuff_Set( int Secs , DWORD Info , DWORD HpMp , DWORD Absorb );
 int  sinBeginnerBuff_On();
 
+// The Santa Hat's blessing (smTRANSCODE_XMAS_HAT, and sGAME_SAVE_INFO dwXmasHat_* at login):
+// the same fields. bInGame: also put the hat on lpCurPlayer and tell the others.
+extern sBEGINNER_BUFF sinXmasHat;
+void sinXmasHat_Set( int Secs , DWORD Info , DWORD HpMp , DWORD Absorb , int bInGame );
+int  sinXmasHat_On();
+
 										// pluto 펫(해외)
-#define		SINUPKEEPITEM_MAX       14	// + the beginner blessing
+#define		SINUPKEEPITEM_MAX       15	// + the beginner blessing, the Santa Hat
 // pluto 마나 리듀스 포션 마이트 오브 아웰 추가 // 박재원 - 빌링 도우미 펫 추가 8 -> 11 // 장별 - 뱀피릭 커스핏 EX 11 -> 12 
                                         // 박재원 - 근력 리듀스 포션 12 -> 13
 /*----------------------------------------------------------------------------*

@@ -1556,6 +1556,17 @@ void cINVENTORY::RButtonDown(int x , int y)
 				return;
 			}
 
+			// the Santa Hat: worn for 24 hours with its blessing (the server: rsXmasHat_Use)
+			else if( InvenItem[ SelectInvenItemIndex - 1 ].CODE == (sinSP1|sin70) )
+			{
+				if( sinXmasHat_On() )		// one at a time
+				{
+					cMessageBox.ShowMessage( MESSAGE_ASATTRIBUTE_USE );
+					return;
+				}
+				UseSoccerBallPotionItem( &InvenItem[ SelectInvenItemIndex - 1 ] );	// to the server to use
+			}
+
 			// 박재원 - 2010 월드컵 이벤트 - 축구공 포션
 			else if( InvenItem[ SelectInvenItemIndex - 1 ].CODE == (sinSP1|sin40) )
 			{
@@ -5560,11 +5571,17 @@ int cINVENTORY::SetItemToChar(int CheckHackFlag)
 		sinfRegenStamina += sinSetParts[s].Regen;
 	}
 
-	// the helper NPCs' beginner blessing (HaPremiumItem.cpp; the server gives the EXP)
+	// the helper NPCs' beginner blessing and the Santa Hat's (HaPremiumItem.cpp; the server
+	// gives the EXP): both add up
 	if ( sinBeginnerBuff_On() ) {
 		sinfIncreLife += (float)sinBeginnerBuff.HP;
 		sinfIncreMana += (float)sinBeginnerBuff.MP;
 		sinAbsorption += (float)sinBeginnerBuff.Absorb;
+	}
+	if ( sinXmasHat_On() ) {
+		sinfIncreLife += (float)sinXmasHat.HP;
+		sinfIncreMana += (float)sinXmasHat.MP;
+		sinAbsorption += (float)sinXmasHat.Absorb;
 	}
 
 	float TempSkillData=0;

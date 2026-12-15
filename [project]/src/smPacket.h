@@ -512,6 +512,8 @@
 // WParam = seconds left (0 = none), LParam = helper | tier<<8 | exp %<<16 | drop rate %<<24,
 // SParam = HP | MP<<16, EParam = absorption | full length in minutes<<16
 #define smTRANSCODE_BEGINNER_BUFF	0x50326014
+// server -> client: the Santa Hat's blessing (rsXmasHat_*, OnSever.cpp), as smTRANSCODE_BEGINNER_BUFF
+#define smTRANSCODE_XMAS_HAT		0x50326015
 
 
 #define TRANS_BUFF_SIZE		4096
@@ -756,7 +758,11 @@ struct smCHAR_INFO {
 	// 장별 - 그라비티 스크롤
 	short GravityScroolCheck[2];
 
-	DWORD	dwTemp[11];			//예비 버퍼 // 장별 - 그라비티 스크롤(12->11)
+	// the Santa Hat is worn until then (time_t; set by the player's own client, so the
+	// others see it; 0 = none). Taken from dwTemp: 11 -> 10.
+	DWORD	dwXmasHat_T;
+
+	DWORD	dwTemp[10];			//예비 버퍼 // 장별 - 그라비티 스크롤(12->11)
 
 	DWORD	dwLoginServerIP;		//로그인한 서버의 IP
 	DWORD	dwLoginServerSafeKey;	//로그인한 서버에서 보낸 보안키
@@ -1599,6 +1605,12 @@ public:
 	DWORD	dwBeginnerBuff_HpMp;
 	DWORD	dwBeginnerBuff_Absorb;
 	DWORD	dwBeginnerBuff_Day;
+
+	// the Santa Hat's blessing (as sGAME_SAVE_INFO dwXmasHat_*)
+	DWORD	dwXmasHat_Time;
+	DWORD	dwXmasHat_Info;
+	DWORD	dwXmasHat_HpMp;
+	DWORD	dwXmasHat_Absorb;
 
 	//pC방 펫
 	DWORD	dwPCBang_Pet_AttackTime;	//PC방 펫 공격타임

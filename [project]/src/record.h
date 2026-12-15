@@ -146,7 +146,14 @@ struct	sGAME_SAVE_INFO {
 	DWORD	dwBeginnerBuff_Absorb;	// absorption | full length in minutes<<16
 	DWORD	dwBeginnerBuff_Day;		// local day of the last blessing (days since 1970) | days in a row<<24
 
-	DWORD	dwTemp2[25];			//예비 버퍼 //	dwTemp2[38] -> dwTemp2[35] // 박재원 - 부스터 아이템(생명력, 기력, 근력) // 장별 - 스킬 딜레이 35->34
+	// The Santa Hat's blessing (taken from dwTemp2: 25 -> 21), as dwBeginnerBuff_* above.
+	// Written by the server, read by the client at login.
+	DWORD	dwXmasHat_Time;			// ends at (time_t), 0 = none
+	DWORD	dwXmasHat_Info;
+	DWORD	dwXmasHat_HpMp;
+	DWORD	dwXmasHat_Absorb;
+
+	DWORD	dwTemp2[21];			//예비 버퍼 //	dwTemp2[38] -> dwTemp2[35] // 박재원 - 부스터 아이템(생명력, 기력, 근력) // 장별 - 스킬 딜레이 35->34
 	//DWORD	dwTemp[(121-17)];				//예비 버퍼
 	// 장별 - 예비버퍼
 	//DWORD	dwTemp3[2096];

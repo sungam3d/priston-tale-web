@@ -261,6 +261,10 @@ int rsBeginnerBuff_ExpUp( rsPLAYINFO *lpPlayInfo );
 int rsBeginnerBuff_DropUp( rsPLAYINFO *lpPlayInfo );
 int rsBeginnerBuff_Send( rsPLAYINFO *lpPlayInfo );
 int rsBeginnerBuff_Npc( rsPLAYINFO *lpPlayInfo , smCHAR *lpChar );
+// the Santa Hat's blessing (OnSever.cpp)
+int rsXmasHat_Send( rsPLAYINFO *lpPlayInfo );
+int rsXmasHat_Use( rsPLAYINFO *lpPlayInfo );
+int rsXmasHat_Drop( rsPLAYINFO *lpPlayInfo , smCHAR *lpChar );
 
 extern DWORD		dwBabelPlayTime;			//거대몬스터 바벨 유지시간
 extern int			BabelPlayField;				//거대몬스터 바벨 필드
