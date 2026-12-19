@@ -55,33 +55,74 @@ git clone https://github.com/sungam3d/priston-tale-web.git C:\inetpub\priston
 
 It's about 2.2 GB. The examples below use `C:\inetpub\priston`.
 
-### 2. Turn on IIS
+If you used the ZIP, you may get a folder inside a folder. The website folder is the inner one, with `index.html` and `web.config` in it: move that one to `C:\inetpub` and rename it `priston`.
 
-Right-click Start, open **Windows PowerShell (Admin)** or **Terminal (Admin)**, and run:
+### 2. Set up IIS
 
-```
-Enable-WindowsOptionalFeature -Online -All -FeatureName IIS-WebServerRole,IIS-WebServer,IIS-StaticContent,IIS-DefaultDocument,IIS-WebSockets,IIS-ManagementConsole
-```
+Right-click Start and open **Windows PowerShell (Admin)** or **Terminal (Admin)**.
 
-Prefer clicking? *Turn Windows features on or off* → *Internet Information Services* → *World Wide Web Services* → *Application Development Features*: tick **WebSocket Protocol**. Also tick *Web Management Tools* → **IIS Management Console**.
-
-Then install Microsoft's free **URL Rewrite 2.1** and **Application Request Routing 3.0** for IIS (from iis.net), and turn on ARR's proxy in the same admin window:
+#### Automatic
 
 ```
-& "$env:windir\system32\inetsrv\appcmd.exe" set config -section:system.webServer/proxy /enabled:true /commit:apphost
+cd C:\inetpub\priston
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
+
+This turns on IIS, installs URL Rewrite and Application Request Routing (ARR), turns on ARR's proxy, and points *Default Web Site* at the folder. If it asks for a restart, restart and run it again. When it says **IIS is ready**, skip to step 4.
+
+If *Default Web Site* already shows another website, the script stops before repointing it. Add `-Force` to replace it. To see what's installed without changing anything, add `-CheckOnly`.
+
+#### By hand
+
+Run these in order. Each one needs the one before it.
+
+1. Turn on IIS:
+
+   ```
+   Enable-WindowsOptionalFeature -Online -All -FeatureName IIS-WebServerRole,IIS-WebServer,IIS-StaticContent,IIS-DefaultDocument,IIS-WebSockets,IIS-ManagementConsole
+   ```
+
+   Prefer clicking? *Turn Windows features on or off* → *Internet Information Services* → *World Wide Web Services* → *Application Development Features*: tick **WebSocket Protocol**. Also tick *Web Management Tools* → **IIS Management Console**.
+
+2. Install Microsoft's free **URL Rewrite 2.1**:
+
+   ```
+   winget install --id Microsoft.IIS.URLRewrite -e --source winget
+   ```
+
+3. Install Microsoft's free **Application Request Routing 3.0**:
+
+   ```
+   winget install --id Microsoft.IIS.ApplicationRequestRouting -e --source winget
+   ```
+
+4. Turn on ARR's proxy:
+
+   ```
+   & "$env:windir\system32\inetsrv\appcmd.exe" set config -section:system.webServer/proxy /enabled:true /commit:apphost
+   ```
+
+5. Restart IIS:
+
+   ```
+   iisreset
+   ```
+
+No `winget` (on some Windows Server versions)? Download [URL Rewrite](https://www.iis.net/downloads/microsoft/url-rewrite) first, then [ARR](https://www.iis.net/downloads/microsoft/application-request-routing).
 
 ASP.NET is not needed. The game's connection (`/ws.ashx`) is forwarded by IIS to server.exe itself, which
 listens for it on `127.0.0.1` at its game port + 10 (10017). The rule is in the site's `web.config`.
 
-> **Don't skip WebSocket Protocol, URL Rewrite or ARR.** Without them the game loads, but every login says it can't reach the server.
+> **Don't skip WebSocket Protocol, URL Rewrite or ARR.** Without them the game can't reach the server, so nobody can log in.
 
 ### 3. Point IIS at the folder
+
+*Used `setup.ps1`? This is already done: go to step 4.*
 
 Open **IIS Manager** (search the Start menu for "IIS") → *Sites* → *Default Web Site* → *Basic Settings…*, and set **Physical path** to `C:\inetpub\priston`.
 
 The application pool's defaults are fine.
-If you put the folder outside `C:\inetpub`, give **IIS_IUSRS** Read access to it (right-click → Properties → Security).
+If you put the folder outside `C:\inetpub`, give **IIS_IUSRS** and **IUSR** Read access to it (right-click → Properties → Security).
 
 ### 4. Start the game server
 
@@ -137,6 +178,7 @@ Add `?debugnet` to the address (`http://localhost/?debugnet`). The log under the
 
 | What you see | What to do |
 |---|---|
+| `Unknown config section "system.webServer/proxy"` | ARR isn't installed. Install URL Rewrite, then ARR (step 2), and run the command again. |
 | Login can't connect to the server | Is server.exe running, and has it had 2 minutes? Is **WebSocket Protocol** on (step 2)? Run `iisreset` after turning it on. |
 | Black page or "SharedArrayBuffer" error | You're on `http://` from another PC. Use the `https://` address (step 6), or `http://localhost/` on the server PC. |
 | `/ws.ashx` shows 404 or 502 instead of "Bad Request" | 404: URL Rewrite is missing (step 2). 502: server.exe isn't running yet, or ARR's proxy is off. "Bad Request" is the normal answer to a plain visit. |
