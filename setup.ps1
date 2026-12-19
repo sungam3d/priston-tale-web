@@ -88,7 +88,7 @@ if ( $current -ne $root -and $current -ne $default -and -not $Force ) {
 }
 # IIS_IUSRS (the application pool) and IUSR (anonymous visitors), by SID: the names
 # can differ between Windows languages
-Write-Host "Letting IIS read $root (about 3.7 GB of files, so give it a moment)..."
+Write-Host "Letting IIS read $root (about 10.5 GB of files, so give it a moment)..."
 & icacls $root /grant '*S-1-5-32-568:(OI)(CI)RX' '*S-1-5-17:(OI)(CI)RX' /Q | Out-Host
 if ( $LASTEXITCODE -ne 0 ) { throw "Could not give IIS read access to $root" }
 if ( $current -ne $root ) {

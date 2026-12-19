@@ -12,7 +12,7 @@ Player's browser  <== https / wss ==>  IIS website (ws.ashx bridge)  <== 127.0.0
 - Everyone on one shared world, from any modern browser (Chrome, Edge, Firefox)
 - The first login to an ID creates the account, so there's no registration page to set up
 - Players' browsers keep the game files: after the first visit (~90 MB) they only download files that changed
-- The 3.7 GB of game data loads on demand while playing, never all at once
+- The 6.3 GB of game data loads on demand while playing, never all at once
 
 ---
 
@@ -25,7 +25,7 @@ priston-tale-web\
 ├─ index.html, game.js, game.wasm, sw.js, progress.js, config.js   the web page and game
 ├─ ws.ashx, web.config                                              bridge to server.exe, IIS settings
 ├─ data_startup.pack, data_manifest.txt                             start-up files, list of game files
-├─ data\                                                            game data (3.7 GB)
+├─ data\                                                            game data (6.3 GB)
 └─ [project]\
    ├─ dist\server\    the game server: server.exe, server.ini, world data
    └─ src\            client and server source, browser port (src\web), build scripts
@@ -38,7 +38,7 @@ Not included: player accounts (server.exe creates `DataServer\` on first login),
 ## What you need
 
 - **Windows 10, 11 or Server**: the PC that stays on while people play
-- **About 9 GB of disk** for the download
+- **About 14 GB of disk** for the download and the unpacked files
 - **A domain name**, only if friends will play from other places (a free dynamic-DNS name works)
 
 ---
@@ -53,7 +53,7 @@ Click **Code → Download ZIP** on GitHub and unzip it, or clone it:
 git clone https://github.com/sungam3d/priston-tale-web.git C:\inetpub\priston
 ```
 
-It's about 2.2 GB. The examples below use `C:\inetpub\priston`.
+The ZIP is about 3.3 GB. The examples below use `C:\inetpub\priston`.
 
 If you used the ZIP, you may get a folder inside a folder. The website folder is the inner one, with `index.html` and `web.config` in it: move that one to `C:\inetpub` and rename it `priston`.
 
