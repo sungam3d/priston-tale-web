@@ -37,6 +37,8 @@ missing_models.txt
 *.exp
 .vs/
 x64/
+# ...but not the 64-bit SDL2 library, which the server build links
+!/[[]project]/src/thirdparty/SDL2/lib/x64/
 Debug/
 Release/
 

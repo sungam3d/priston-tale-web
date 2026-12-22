@@ -5,7 +5,7 @@
   dist\\server\\   - run server.exe from here, on the same computer as IIS
   dist\\README.txt
 
-Build first: python web\\build_web.py --release, and build.bat Release GL (server.exe).
+Build first: python web\\build_web.py --release, and build.bat Release GL x64 (server.exe).
 Usage: python web\\make_site.py [--out folder] [--keep-saves]
   --keep-saves  also copy the test install's DataServer (accounts and characters);
                 by default the server starts with no accounts.
@@ -19,7 +19,8 @@ SRC = os.path.dirname(HERE)
 WEB = os.path.dirname(SRC)
 GAME = os.path.join(WEB, 'game')
 OUTDIR = os.path.join(HERE, 'out')
-SERVER_EXE = os.path.join(SRC, 'bin', 'ReleaseGL', 'server.exe')
+SERVER_EXE = os.path.join(SRC, 'bin', 'ReleaseGLx64', 'server.exe')      # 64-bit (x64.md)
+SERVER_SDL = os.path.join(SRC, 'thirdparty', 'SDL2', 'lib', 'x64', 'SDL2.dll')
 
 # client data: everything in the test install except the server, saves and diagnostics
 SKIP_DIRS = {'server', 'savedata'}
@@ -86,7 +87,7 @@ def main():
         if not os.path.exists(os.path.join(OUTDIR, f)):
             sys.exit('missing web\\out\\%s - run python web\\build_web.py --release first' % f)
     if not os.path.exists(SERVER_EXE):
-        sys.exit('missing %s - run build.bat Release GL first' % SERVER_EXE)
+        sys.exit('missing %s - run build.bat Release GL x64 first' % SERVER_EXE)
     os.makedirs(site, exist_ok=True)
     os.makedirs(server, exist_ok=True)
 
@@ -129,8 +130,7 @@ def main():
     robocopy(gs, server, xd=[os.path.join(gs, d) for d in skip], xf=['*.log', 'missing_models.txt', 'server.ini'])
     shutil.copy(SERVER_EXE, server)
     shutil.copy(os.path.join(HERE, 'site', 'install_autostart.ps1'), server)
-    if os.path.exists(os.path.join(GAME, 'SDL2.dll')):
-        shutil.copy(os.path.join(GAME, 'SDL2.dll'), server)
+    shutil.copy(SERVER_SDL, server)                                      # must be 64-bit like server.exe
     ini = os.path.join(server, 'server.ini')
     if not os.path.exists(ini):                                          # kept if you edited it
         text = open(os.path.join(gs, 'server.ini'), encoding='cp949', errors='replace').read()

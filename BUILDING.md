@@ -1,104 +1,94 @@
-# Building from source
+# Building: reference
 
-How to rebuild the game server (`server.exe`), the Windows client (`game.exe`) and the browser client
-(`game.js` + `game.wasm`) from this repo. Everything the builds read is in the repo except the two
-toolchains in step 1.
+**The step-by-step instructions are in [README.md, "Building from source"](README.md#building-from-source).**
+Follow those first. This page has the details they leave out. Paths assume the link from step 3 there:
+`C:\PristonBuild` → `C:\inetpub\priston\[project]`.
 
-Running the world doesn't need any of this: the repo already holds a built server and client (see
-[README.md](README.md)). Build only if you change the source.
+Everything the builds read is in the repo, except Visual Studio, Python and Emscripten (and SDL2 for the
+browser, which Emscripten downloads by itself on the first build).
 
-| You build | Output | Needs |
-|---|---|---|
-| Game server | `[project]\src\bin\ReleaseGL\server.exe` | Visual Studio 2022 C++ |
-| Windows client (optional) | `[project]\src\bin\ReleaseGL\game.exe` | Visual Studio 2022 C++ |
-| Browser client | `[project]\src\web\out\game.js`, `game.wasm` | Emscripten 6.0.12, Python 3 |
+## All the builds
 
-## 1. Install the tools
+Run these in `C:\PristonBuild\src`.
 
-**Visual Studio 2022** (Community, or the free *Build Tools for Visual Studio 2022*) with:
-- *Desktop development with C++*: it includes the MSVC v143 compiler and a Windows 10/11 SDK
-- *C++ ATL for latest v143 build tools* and *C++ MFC for latest v143 build tools* (under Individual components)
+| Command | Makes |
+|---|---|
+| `.\build.bat Release GL x64` | `bin\ReleaseGLx64\server.exe`, the 64-bit server: **the one to run** |
+| `.\build.bat Release GL` | `bin\ReleaseGL\game.exe`, the Windows client, and a 32-bit `server.exe` |
+| `.\build.bat Release DX6` | The same two with the original DirectX 6 renderer, in `bin\ReleaseDX6` |
+| `python web\build_web.py --release` | `web\out\game.js`, `game.wasm`, `version.txt`, `game.html` |
+| `python web\build_web.py --asan` | `web\out\game_asan.*`, a slow client that reports memory errors |
 
-**Python 3** from [python.org](https://www.python.org), with *Add python.exe to PATH* ticked.
+- `GL` is the OpenGL renderer that the browser port is built on.
+- `build.bat` finds Visual Studio 2022 or its Build Tools by itself, and writes `build.log`.
+- The Windows client is 32-bit only: the original code relies on 32-bit layouts. The server got a 64-bit
+  build because the world outgrew 4 GB of address space; [x64.md](x64.md) tells what that took. Both use the
+  same network packets and save files.
+- The x64 server without `build.bat`, from a Developer Command Prompt:
+  `msbuild PristonServer.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:PtGfx=GL /p:SolutionDir=C:\PristonBuild\src\`
 
-**Emscripten 6.0.12**, installed **inside** the repo at `[project]\emsdk` (the build looks for it there):
+## The browser build
 
-```
-cd C:\inetpub\priston\[project]
-git clone https://github.com/emscripten-core/emsdk.git emsdk
-cd emsdk
-emsdk install 6.0.12
-emsdk activate 6.0.12
-```
-
-Use exactly 6.0.12: that is the version the current `game.wasm` was built and tested with.
-
-## 2. Get the source with git
-
-```
-git clone https://github.com/sungam3d/priston-tale-web.git C:\inetpub\priston
-```
-
-Use `git clone`, not *Download ZIP*. A few source files have Korean names (for example
-`SrcCopyItems\공병부코드.h`, which `playsub.cpp` includes), and some unzip tools garble them, which
-breaks the build. If you must use the ZIP, extract it with 7-Zip.
-
-## 3. Avoid the `[project]` folder name
-
-Emscripten can't handle the `[` `]` in `[project]`, so the browser build fails if you run it from the
-real path. Make a link without brackets once, from a Command Prompt:
-
-```
-mklink /J C:\PristonBuild "C:\inetpub\priston\[project]"
-```
-
-Then always build from `C:\PristonBuild\src`. It is the same folder, so the output still lands in the
-repo. Visual Studio doesn't mind the brackets, but using the link for both builds keeps things simple.
-
-## 4. Build the server and the Windows client
-
-```
-cd C:\PristonBuild\src
-build.bat Release GL
-```
-
-- `GL` is the OpenGL renderer that the browser port is built on. `build.bat Release DX6` builds the
-  original DirectX 6 renderer instead.
-- Output: `bin\ReleaseGL\server.exe` and `bin\ReleaseGL\game.exe`; the log is `build.log`.
-- Only the server, from a Developer Command Prompt:
-  `msbuild PristonServer.vcxproj /m /p:Configuration=Release /p:Platform=Win32 /p:PtGfx=GL /p:SolutionDir=C:\PristonBuild\src\`
-- It is a 32-bit (x86) build on purpose: the game's 2002-era code relies on 32-bit layouts.
-
-## 5. Build the browser client
-
-```
-cd C:\PristonBuild\src
-python web\build_web.py --release
-```
-
-- About 200 files compile, then it links `web\out\game.html`, `game.js` and `game.wasm`.
-- Later runs only recompile what changed. Delete `web\obj` to force a full rebuild.
+- About 215 files compile, then it links. A file is recompiled when it or a header it includes changes.
+  Delete `web\obj` to force a full rebuild.
 - If the link fails, the missing names are in `web\out\undefined.txt` and the full log in `web\out\link.log`.
+- Use exactly Emscripten 6.0.12: that is what the current `game.wasm` was built and tested with.
+- Always build through `C:\PristonBuild`. Running Emscripten under another path empties its cache, and the
+  next build is slow again.
+- The game compiles against Windows headers from **mingw-w64 v12.0.0**, kept in `thirdparty\mingw`. They are
+  **changed** for WebAssembly, so a fresh mingw-w64 download won't work in their place. The changes are listed
+  in `thirdparty\mingw\PATCHES.md`.
 
-The game compiles against Windows headers from **mingw-w64 v12.0.0**, kept in
-`[project]\src\thirdparty\mingw`. They are **changed** for WebAssembly, so a fresh mingw-w64 download
-won't work in their place. The changes are listed in `thirdparty\mingw\PATCHES.md`.
+`version.txt` is the build ID: the BLAKE2b hash (6 bytes) of `game.wasm`. The build writes it. If you ever
+need to make it by hand, run this in the folder with `game.wasm`, in Command Prompt:
 
-## 6. Put the new build in place
+```
+python -c "import hashlib;print(hashlib.blake2b(open('game.wasm','rb').read(),digest_size=6).hexdigest(),end='')" > version.txt
+```
 
-**Server:** run `[project]\dist\server\server_stop.bat` (it quits server.exe with its menu's Quit, which
-saves everyone, and keeps the watchdog from starting it again), copy `bin\ReleaseGL\server.exe` over
-`[project]\dist\server\server.exe`, then run `server_start.bat`. Closing the server window does **not**
-stop it: it only hides it to the tray icon.
+## Changing the web page
 
-**Browser client:** copy **only** `web\out\game.js` and `web\out\game.wasm` to the repo's top folder.
-Don't copy `web\out\game.html` over `index.html` or `game.html`: the site's pages have their own
-additions. Players get the new client on their next page load.
+The site's page scripts (`settings.js`, `progress.js`, `sw.js` and so on) are in the repo's top folder, with a
+copy of each in `[project]\src\web`. After changing one, copy it to the other place too, so the two stay the same.
 
-**Game data:** after changing files in `data\`, players only download them once `data_manifest.txt`
-lists their new hash: `python [project]\src\web\make_manifest.py data data_manifest.txt`.
-A file that is also in `data_startup.pack` (every `.part` effect script, for example) is never
-downloaded on its own, so changing one needs the pack rebuilt too (`web\make_pack.py`).
+These work differently:
+
+- `config.js` differs on purpose. The top folder's connects to your server (`serverUrl: 'ws.ashx'`); the one in
+  `src\web` is for solo play. Never copy it over the site's.
+- `index.html` and `game.html` are built from `src\web\shell.html`: both are the build's `web\out\game.html`.
+- `ws.ashx` in the top folder is the old ASP.NET bridge and is no longer used. `web.config` forwards that
+  address to `server.exe`.
+
+## Changing game data
+
+After changing files in `data\`, players only download them once `data_manifest.txt` lists their new hash. In
+the repo's top folder:
+
+```
+python "[project]\src\web\make_manifest.py" data data_manifest.txt
+```
+
+A file that is also in `data_startup.pack` (every `.part` effect script, for example) is never downloaded on
+its own, so changing one needs the pack rebuilt too (`web\make_pack.py`).
+
+## A test server beside the live one
+
+The server and client can be built for another port, for example 10008. The server then also listens for
+browsers on that port + 10 (10018).
+
+- **Server:** in a Developer **PowerShell**, set the port, then build with separate output folders. MSBuild
+  doesn't notice a changed `CL`, so with the normal folders the old port would stay in some files.
+
+  ```powershell
+  cd C:\PristonBuild\src
+  $env:CL = '/DPT_SERVER_PORT=10008'
+  msbuild PristonServer.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:PtGfx=GL /p:SolutionDir=C:\PristonBuild\src\ /p:IntDir=C:\PristonTest\obj\ /p:OutDir=C:\PristonTest\bin\
+  ```
+
+  Close that window afterwards, so the setting doesn't reach a normal build.
+- **Client:** set the environment variable `PT_DEFINES` to `PT_SERVER_PORT=10008` and delete `web\obj` before
+  the build. Clear both again before the next normal build.
+- Run the test server from its own copy of `dist\server`, so it has its own accounts.
 
 ## What is in `[project]\src`
 
@@ -108,21 +98,23 @@ PristonTale.sln, *.vcxproj, build.bat          Visual Studio projects
 ptgfx\                                         OpenGL renderer that replaces DirectX 6
 ptplatform\, ptsound\                          window, input and sound on SDL2
 web\                                           browser port: build_web.py, the Win32 layer (web\ptwin), page scripts
-thirdparty\SDL2, lua-5.0.2, stb                libraries used by the builds
+thirdparty\SDL2, lua-5.0.2, stb                libraries used by the builds (SDL2 2.30.9, x86 and x64)
 thirdparty\mingw                               patched Windows headers for the browser build
 README.md, ROADMAP.md                          how the port was made, and what is left
 ```
 
-Not in git: build output (`bin\`, `build\`, `web\obj\`, `web\out\`), Emscripten (`[project]\emsdk`,
-step 1), and `thirdparty\dl`, the original download archives (nothing reads them).
+Not in git: build output (`bin\`, `build\`, `web\obj\`, `web\out\`), Emscripten (`[project]\emsdk`), and
+`thirdparty\dl`, the original download archives (nothing reads them).
 
-## Common problems
+`web\make_site.py` packs a site and server from a full test install in `[project]\game`. That folder isn't in
+the repo, so the script doesn't work from a clone. You don't need it: the repo is already laid out as the website.
+
+## More build problems
+
+The common ones are in the [README's table](README.md#if-the-build-fails).
 
 | What you see | Cause | Fix |
 |---|---|---|
-| Browser build: errors mentioning paths with `[project]`, or *no such file* for `emsdk_env.bat` | Building from the real path, or Emscripten not in `[project]\emsdk` | Steps 1 and 3 |
 | Browser build: hundreds of errors in `winnt.h`, `windows.h` or `d3dtypes.h` | `thirdparty\mingw` missing, or replaced with unpatched headers | Get it from the repo again |
-| `playsub.cpp`: cannot open `SrcCopyItems\...코드.h` | Korean file names garbled by unzipping | Step 2: use `git clone` |
-| `MSB8020: build tools for v143 cannot be found` | Visual Studio 2022 C++ not installed | Step 1 |
-| `cannot open include file 'atlbase.h'` or `afxres.h` | ATL/MFC components missing | Step 1 |
-| `LNK1104: cannot open file 'server.exe'` | The server is running and locks the file | Stop it first: `[project]\dist\server\server_stop.bat` |
+| `LNK1104: cannot open file '...\server.exe'` | A server started from the `bin` folder is still running | Quit it with its window's menu |
+| `static_assert` errors in `layout32.h` | A packet or save struct changed size on x64 | See [x64.md](x64.md) |

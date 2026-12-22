@@ -1,17 +1,16 @@
 # Priston Tale - VS2022 port
 
-Working copy of the game source from `..\OG Source\J_Server`, set up to build
-with Visual Studio 2022. The original folder is untouched.
+> **To build the game, follow [README.md in the repo's top folder](../../README.md#building-from-source), not this
+> file.** This one is the history of the Windows port that the browser version grew from. The offline setup
+> below needs folders that are not in the repo (`OG Source`, `game`), and the website doesn't use it.
+
+The source started as a copy of `..\OG Source\J_Server`, set up to build with
+Visual Studio 2022.
 
 ## Building
 
-- Open `PristonTale.sln` in Visual Studio 2022, pick **Debug** or **Release**
-  and press Build. The exe is `bin\Debug\game.exe` / `bin\Release\game.exe`.
-- Or double-click `build.bat` (Debug), or run `build.bat Release`.
-
-Still 32-bit (x86). 64-bit comes after the renderer is replaced: the game uses
-DirectX 6 (DirectDraw4 / Direct3DDevice3), which Windows does not support in
-64-bit programs.
+See the note above. The server that runs today is 64-bit (`build.bat Release GL x64`,
+see `x64.md` in the top folder). The Windows client `game.exe` is still 32-bit (x86).
 
 ## What changed from the original
 
@@ -120,6 +119,7 @@ Debug builds check the heap (`heap_report.txt`).
 
 ## Language
 
-`language.h` currently selects `_LANGUAGE_JAPANESE` (this is the Japanese
-server source). Switching to English means changing that define, and the
-game data has to match the language.
+`language.h` selects `_LANGUAGE_ENGLISH`. The source came from the Japanese
+server, which used `_LANGUAGE_JAPANESE`. The game data has to match the
+language selected here. Players can also switch the browser client's language
+in its settings (`lang\`).

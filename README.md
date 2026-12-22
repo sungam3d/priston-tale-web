@@ -6,7 +6,7 @@ The whole game client runs in the browser (WebAssembly); the world runs in `serv
 **You only need Windows and its built-in web server (IIS).** No SQL, no database, nothing for players to install.
 
 ```
-Player's browser  <== https / wss ==>  IIS website (ws.ashx bridge)  <== 127.0.0.1:10007 ==>  server.exe
+Player's browser  <== https / wss ==>  IIS website (forwards /ws.ashx)  <== 127.0.0.1:10017 ==>  server.exe
 ```
 
 - Everyone on one shared world, from any modern browser (Chrome, Edge, Firefox)
@@ -23,7 +23,7 @@ This repo **is** the website folder, with the game server and source kept inside
 ```
 priston-tale-web\
 ├─ index.html, game.js, game.wasm, sw.js, progress.js, config.js   the web page and game
-├─ ws.ashx, web.config                                              bridge to server.exe, IIS settings
+├─ web.config                                                       IIS settings, forwards /ws.ashx to server.exe
 ├─ data_startup.pack, data_manifest.txt                             start-up files, list of game files
 ├─ data\                                                            game data (6.3 GB)
 └─ [project]\
@@ -38,7 +38,7 @@ Not included: player accounts (server.exe creates `DataServer\` on first login),
 ## What you need
 
 - **Windows 10, 11 or Server**: the PC that stays on while people play
-- **About 14 GB of disk** for the download and the unpacked files
+- **About 14 GB of disk** for the download and the unpacked files (compiling needs about 3 GB more, plus Visual Studio)
 - **A domain name**, only if friends will play from other places (a free dynamic-DNS name works)
 
 ---
@@ -47,15 +47,17 @@ Not included: player accounts (server.exe creates `DataServer\` on first login),
 
 ### 1. Download
 
-Click **Code → Download ZIP** on GitHub and unzip it, or clone it:
+Install [Git](https://git-scm.com/download/win), then run this in an **admin** prompt (writing to `C:\inetpub` needs one):
 
 ```
 git clone https://github.com/sungam3d/priston-tale-web.git C:\inetpub\priston
 ```
 
-The ZIP is about 3.3 GB. The examples below use `C:\inetpub\priston`.
+The examples below use `C:\inetpub\priston`.
 
-If you used the ZIP, you may get a folder inside a folder. The website folder is the inner one, with `index.html` and `web.config` in it: move that one to `C:\inetpub` and rename it `priston`.
+**No Git?** **Code → Download ZIP** (about 3.3 GB) is fine for running the world, but not for
+[compiling it](#building-from-source): some unzip tools garble the Korean file names in the source.
+With the ZIP, you may get a folder inside a folder. The website folder is the inner one, with `index.html` and `web.config` in it: move that one to `C:\inetpub` and rename it `priston`.
 
 ### 2. Set up IIS
 
@@ -189,11 +191,168 @@ Add `?debugnet` to the address (`http://localhost/?debugnet`). The log under the
 
 ## Building from source
 
-See **[BUILDING.md](BUILDING.md)**: tools to install, where Emscripten must go, the `[project]` folder-name
-workaround, and which files to copy into place. In short:
+The repo already holds a built server and browser client, so **you only need this if you change the source**.
 
-- **Server:** Visual Studio 2022 C++ with ATL/MFC, then `build.bat Release GL` in `[project]\src` → `bin\ReleaseGL\server.exe`.
-- **Browser client:** Emscripten 6.0.12 in `[project]\emsdk`, then `python web\build_web.py --release` from a bracket-free link to `[project]\src` → `web\out\game.js` + `game.wasm`.
-- **Test without IIS:** `python [project]\src\web\serve.py 8080 .` serves this folder on http://localhost:8080/ with the same WebSocket bridge.
+| You build | Command | Output in `[project]\src` | Takes about |
+|---|---|---|---|
+| Game server (64-bit) | `.\build.bat Release GL x64` | `bin\ReleaseGLx64\server.exe` | 1 minute |
+| Browser client | `python web\build_web.py --release` | `web\out\game.js`, `game.wasm`, `version.txt` | 3 minutes, longer the first time |
+
+Do the steps in this order. Every command works in both **Command Prompt** and **PowerShell**. Use an
+**admin** window (right-click Start → *Terminal (Admin)*), because the folder is in `C:\inetpub`.
+
+### Step 1. Install the tools
+
+You need all three. Skip any you already have.
+
+**Git**
+
+```
+winget install --id Git.Git -e --source winget
+```
+
+**Python 3**
+
+```
+winget install --id Python.Python.3.14 -e --source winget
+```
+
+If you use the installer from [python.org](https://www.python.org) instead, tick *Add python.exe to PATH*.
+
+**Visual Studio 2022**: Community, or the free *Build Tools for Visual Studio 2022*. In the Visual Studio
+Installer, tick:
+
+- the workload **Desktop development with C++** (it brings the v143 compiler and a Windows SDK)
+- under *Individual components*: **C++ ATL for latest v143 build tools (x86 & x64)**
+- under *Individual components*: **C++ MFC for latest v143 build tools (x86 & x64)**
+
+Then **close the window and open a new admin one**, so it finds the new programs. Check them:
+
+```
+git --version
+python --version
+```
+
+If `python` opens the Microsoft Store, turn off its *App execution aliases* entry in Windows Settings.
+
+### Step 2. Get the source
+
+Skip this if you already cloned the repo in [Setup](#setup). Clone it before anything else: Git refuses to
+clone into a folder that already has files in it.
+
+```
+git clone https://github.com/sungam3d/priston-tale-web.git C:\inetpub\priston
+```
+
+### Step 3. Make a link without brackets
+
+Emscripten can't handle the `[` `]` in the folder name `[project]`. Make a link to it, once:
+
+```
+cmd /c mklink /J C:\PristonBuild "C:\inetpub\priston\[project]"
+```
+
+`C:\PristonBuild` is now the same folder under another name. **Run every build from there.**
+
+### Step 4. Install Emscripten 6.0.12
+
+It compiles the browser client; skip it if you only build the server. It must sit inside `[project]`, in a
+folder called `emsdk`, and it must be exactly this version. It takes about 2.3 GB.
+
+```
+cd C:\PristonBuild
+git clone https://github.com/emscripten-core/emsdk.git emsdk
+cd emsdk
+.\emsdk.bat install 6.0.12
+.\emsdk.bat activate 6.0.12
+```
+
+Ignore its advice about `emsdk_env.bat` and PATH: the build script does that itself.
+
+### Step 5. Build the server
+
+```
+cd C:\PristonBuild\src
+.\build.bat Release GL x64
+```
+
+It worked if the last line ends in `bin\ReleaseGLx64\server.exe`. Warnings are normal.
+
+> **Don't leave out `x64`.** `.\build.bat Release GL` makes a 32-bit server and the Windows client. The 32-bit
+> server uses nearly all of the 4 GB it can address just by loading the world, and it doesn't match the
+> 64-bit `SDL2.dll` in the server folder.
+
+### Step 6. Build the browser client
+
+```
+cd C:\PristonBuild\src
+python web\build_web.py --release
+```
+
+- **The first build needs internet**: Emscripten downloads and builds SDL2. Nothing shows for a minute or more. It hasn't hung.
+- It then counts to `215/215`. It worked if it ends with `link: OK` and `build <ID> -> web\out\version.txt`.
+- Later builds only compile what changed.
+
+### Step 7. Put the new build in place
+
+**Server**
+
+1. Stop the running server: in File Explorer, double-click
+   `C:\inetpub\priston\[project]\dist\server\server_stop.bat`. It saves everyone first. Start it from this real
+   folder, not through `C:\PristonBuild`: there it doesn't recognise the running server.
+2. Keep a copy of the old `server.exe`, then copy the new one and its SDL2.dll:
+
+   ```
+   copy C:\PristonBuild\src\bin\ReleaseGLx64\server.exe C:\PristonBuild\dist\server\
+   copy C:\PristonBuild\src\thirdparty\SDL2\lib\x64\SDL2.dll C:\PristonBuild\dist\server\
+   ```
+
+   Answer `Yes` if it asks to overwrite.
+3. Start it: double-click `server.exe` in that folder. If you set up
+   [autostart](#optional-keep-the-server-running), double-click `server_start.bat` instead.
+
+**Browser client**: copy these three files, always together:
+
+```
+copy C:\PristonBuild\src\web\out\game.js C:\inetpub\priston\
+copy C:\PristonBuild\src\web\out\game.wasm C:\inetpub\priston\
+copy C:\PristonBuild\src\web\out\version.txt C:\inetpub\priston\
+```
+
+`version.txt` holds the build's ID. Pages that are already open use it to notice the new build. Don't copy
+anything else from `web\out`: its `config.js`, for one, is for solo play and would cut your site off from the server.
+
+If you changed something both sides share (network packets, items, fields), build and copy **both**.
+
+### Step 8. Test it
+
+With IIS set up, open **http://localhost/**. Without IIS, start `server.exe`, give it 1–2 minutes, then run:
+
+```
+cd C:\inetpub\priston
+python "[project]\src\web\serve.py" 8080 .
+```
+
+Open **http://localhost:8080/** on the same PC. Press Ctrl+C in the window to stop it. It is for testing only:
+other PCs can't reach it.
+
+### If the build fails
+
+| What you see | What to do |
+|---|---|
+| `Visual Studio 2022 or its Build Tools with C++ not found`, or `MSB8020` | Install Visual Studio 2022 with the C++ workload (step 1). A newer Visual Studio alone isn't enough. |
+| `cannot open include file 'atlbase.h'` or `'afxres.h'` | Add the ATL and MFC components (step 1). |
+| `LNK1104: cannot open file 'SDL2.lib'` | Your copy is from before the 64-bit SDL2 was added to the repo. Run `git pull`. |
+| `LNK4099: PDB 'vc70.pdb' was not found`, `LNK4281`, `D9035` | Harmless warnings. |
+| `Emscripten cannot build from a path with [ ] in it` | Build from `C:\PristonBuild\src` (step 3). |
+| `Emscripten not found in ...` | Install it in `C:\PristonBuild\emsdk` (step 4). |
+| `destination path ... already exists and is not an empty directory` | The folder was there before the clone. Move it away, then do step 2. |
+| `playsub.cpp`: cannot open `SrcCopyItems\...코드.h` | The ZIP garbled the Korean file names. Use `git clone` (step 2). |
+| `emsdk` or `build.bat` "is not recognized" in PowerShell | Type `.\` in front, as shown above. |
+
+**[BUILDING.md](BUILDING.md)** has the rest: the Windows client, test builds on another port, changing game
+data, and what is where in the source. The 64-bit server's internals are in [x64.md](x64.md).
+
+---
 
 Priston Tale and its game data belong to their original publishers. This project is a fan-made web port for hosting your own world.

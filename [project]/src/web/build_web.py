@@ -1,11 +1,12 @@
 """Builds the browser version of the game with Emscripten.
 
 Usage: python web\\build_web.py [-j N] [--release] [--link-only]
-Objects go to web\\obj\\<config>\\, the result to web\\out\\game.{html,js,wasm}.
+Objects go to web\\obj\\<config>\\, the result to web\\out\\game.{html,js,wasm} and version.txt
+(the build ID: copy it to the site together with game.js and game.wasm).
 Only changed sources are recompiled (by timestamp of the .cpp; headers not tracked:
 delete web\\obj to force a full rebuild).
 """
-import os, re, shutil, subprocess, sys
+import hashlib, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +49,10 @@ def main():
     if '-j' in args:
         jobs = int(args[args.index('-j') + 1])
     config = 'asan' if asan else 'release' if release else 'debug'
+    if '[' in SRC:
+        sys.exit('Emscripten cannot build from a path with [ ] in it:\n  %s\nMake a link without brackets and build from there (README.md, "Building from source").' % SRC)
+    if not os.path.exists(os.path.join(EMSDK, 'upstream', 'emscripten', 'em++.exe')):
+        sys.exit('Emscripten not found in %s\nInstall it there first (README.md, "Building from source").' % EMSDK)
     objdir = os.path.join(HERE, 'obj', config)
     env = emsdk_env()
     emxx = os.path.join(EMSDK, 'upstream', 'emscripten', 'em++.exe')
@@ -103,6 +108,7 @@ def main():
     os.makedirs(objdir, exist_ok=True)
     failed = []
     if not link_only:
+        print('compiling %d files (the first build also downloads and builds SDL2: nothing shows for a minute or more)' % len(sources), flush=True)
         with ThreadPoolExecutor(jobs) as ex:
             for i, (f, err) in enumerate(ex.map(compile_one, sources)):
                 print('%3d/%d %s %s' % (i + 1, len(sources), 'FAIL' if err else 'ok  ', f), flush=True)
@@ -142,7 +148,14 @@ def main():
         open(os.path.join(outdir, 'undefined.txt'), 'w').write('\n'.join(undefined) + '\n')
         print('link: %d undefined symbols -> web\\out\\undefined.txt' % len(undefined))
         sys.exit(1)
-    print('link: %s' % ('OK -> web\\out\\game.html' if r.returncode == 0 else 'FAILED, see web\\out\\link.log'))
+    print('link: %s' % ('OK -> web\\out\\%s.html' % out_name if r.returncode == 0 else 'FAILED, see web\\out\\link.log'))
+    if r.returncode == 0 and not asan:
+        # the build ID: open pages compare it with the site's version.txt to notice a new build
+        with open(os.path.join(outdir, 'game.wasm'), 'rb') as fp:
+            build = hashlib.blake2b(fp.read(), digest_size=6).hexdigest()
+        with open(os.path.join(outdir, 'version.txt'), 'w') as fp:
+            fp.write(build)
+        print('build %s -> web\\out\\version.txt' % build)
     sys.exit(r.returncode)
 
 if __name__ == '__main__':

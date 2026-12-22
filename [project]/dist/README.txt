@@ -1,76 +1,47 @@
 Priston Tale in the browser - shared server
 ===========================================
 
-Everyone who opens the website plays in one world: the game runs in the browser,
-the world runs in server.exe on your Windows server. The browser cannot talk to
-server.exe directly, so the website includes a small bridge (ws.ashx) that IIS
-runs: browser <-WebSocket-> IIS (ws.ashx) <-TCP 127.0.0.1:10007-> server.exe.
+Full instructions are in README.md in the top folder of the repo:
+  https://github.com/sungam3d/priston-tale-web#readme
 
-  site\     the website: copy everything into your IIS site folder
-  server\   the game server: copy anywhere on the same computer, run server.exe
+They cover setting up IIS, starting the server, HTTPS for friends, and compiling
+the game. This file only sums up how the parts fit together.
 
 
-1. IIS features (once)
-----------------------
-Server Manager > Add Roles and Features > Web Server (IIS) > Web Server >
-  - Application Development > WebSocket Protocol
-  - Application Development > ASP.NET 4.8 (also adds .NET Extensibility 4.8, ISAPI)
-(Windows 10/11: "Turn Windows features on or off" > Internet Information Services >
- World Wide Web Services > Application Development Features: the same two.)
+How it works
+------------
+Everyone who opens the website plays in one world. The game runs in the browser; the
+world runs in server.exe on your Windows PC. IIS passes the game's connection on:
 
-2. The website
+  browser <-WebSocket-> IIS (/ws.ashx) <-127.0.0.1:10017-> server.exe
+
+server.exe answers WebSockets itself, on its game port + 10. The forwarding rule is in the
+site's web.config.
+
+IIS needs: WebSocket Protocol, URL Rewrite 2.1 and Application Request Routing 3.0 with its
+proxy turned on. setup.ps1 in the repo's top folder installs all of it.
+ASP.NET is NOT needed. (Older versions used an ASP.NET bridge, the file ws.ashx.)
+
+HTTPS is required for other PCs: browsers only run the game on https:// pages, or on
+http://localhost on the server itself.
+
+
+The game server
+---------------
+- Run server.exe in the server folder and give it 1-2 minutes. It is a 64-bit program, and
+  the SDL2.dll next to it must be the 64-bit one too.
+- To stop it, run server_stop.bat or use the window's menu Quit: both save everyone first.
+  Closing the window does not stop it; it only hides it to the tray icon.
+- Ports 10007 and 10017 are only used inside the computer. Do not open them in the firewall.
+- Accounts: the first login to an ID creates it and sets its password. To reset a password,
+  delete DataServer\password\<ID>.pw in the server folder.
+- Back up the DataServer folder (accounts and characters) now and then.
+- Settings: server.ini, then restart server.exe.
+
+
+Check it works
 --------------
-- Create a site (or use an existing one) and copy the CONTENTS of site\ into its
-  folder: index.html, game.js, game.wasm, ..., data\, web.config, ws.ashx, config.js.
-- Application pool: ".NET CLR Version v4.0", Managed pipeline mode "Integrated"
-  (the defaults).
-- HTTPS is REQUIRED. Browsers only allow the game's threads on secure pages
-  (https://, or http://localhost on the server itself). Add an https binding with
-  a certificate - for example a free Let's Encrypt certificate with win-acme
-  (https://www.win-acme.com).
-- The data\ folder is about 4 GB. Players download what they need while playing;
-  the first visit downloads ~95 MB before the login screen.
-
-3. The game server
-------------------
-- Copy server\ anywhere on the same computer (for example C:\PristonServer) and run
-  server.exe. Leave it running; close it to shut the world down (characters are
-  saved when players log out and when the server closes).
-- Port 10007 is only used inside the computer (IIS -> server.exe). Do not open it
-  in the firewall.
-- Accounts: there is no account database. The first login to an ID creates it and
-  sets its password (server.ini *OFFLINE_PASSWORDS); later logins need the same
-  password. To reset a password delete server\DataServer\password\<ID>.pw.
-- Back up server\DataServer (accounts and characters) now and then.
-- Settings: server\server.ini (experience/drop rates are listed there).
-
-4. Check it works
------------------
-- https://your-site/ws.ashx in a browser should show "Priston Tale game server
-  bridge: WebSocket connections only." If you get an error page instead, ASP.NET
-  4.8 is missing (step 1) or the application pool is not .NET v4.0.
-- https://your-site/ should show the intro and the login screen. "Unable to connect
-  to server" after Login means server.exe is not running, or the WebSocket Protocol
-  feature is missing.
-- Press F12 in the browser: the page's log (under the game) and the console show
-  what failed.
-
-Updating
---------
-Run python web\make_site.py again on the build computer: copy site\ over the IIS
-folder (config.js is kept) and replace server\server.exe (server.ini and
-DataServer are kept). Stop server.exe first.
-
-Players' browsers keep the game files (sw.js, the service worker): the next visit
-only downloads files that changed. data_startup.pack is compared with the server
-by date; every file under data\ by the hash in data_manifest.txt. So if you change
-files in the IIS data\ folder by hand, make the list again or players keep their
-old copies:
-  python web\make_manifest.py <IIS site>\data <IIS site>\data_manifest.txt
-
-Solo instead of shared
-----------------------
-config.js: serverUrl: '' makes every visitor run their own private world inside
-the browser (no server.exe; progress saved in the browser, Export/Import buttons).
-That needs data_server.pack and the server data under data\server\ - make_site.py
-does not include them; ask for a solo package if you want that.
+- https://your-site/ws.ashx in a browser should show "Bad Request": that is the normal answer
+  to a plain visit. 404 means URL Rewrite is missing. 502 means server.exe is not running, or
+  ARR's proxy is off.
+- https://your-site/ should show the intro and the login screen.

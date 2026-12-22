@@ -40,7 +40,7 @@ def main():
             size = os.path.getsize(p)
             total += size
             lines.append('%s\t%d\t%s' % (rel, size, file_hash(p)))
-    os.makedirs(os.path.dirname(out), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, 'w', encoding='utf-8', newline='\n') as fp:
         fp.write('\n'.join(lines) + '\n')
     print('%d files, %.1f GB -> %s' % (len(lines), total / 1e9, out))
